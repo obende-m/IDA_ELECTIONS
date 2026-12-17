@@ -1,7 +1,7 @@
 {
-  "name": "UNI Election Portal",
-  "short_name": "UNI Vote",
-  "description": "Official electronic voting portal of the University.",
+  "name": "Ballotorg Election Portal",
+  "short_name": "Ballotorg",
+  "description": "Secure online voting: private voting links and certified results.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#f6f4ef",

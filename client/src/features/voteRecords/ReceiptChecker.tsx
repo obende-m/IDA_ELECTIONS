@@ -60,7 +60,7 @@ export function ReceiptChecker({ onShowChoices }: Props) {
             <Field
               id="receipt-reference"
               label="Reference number"
-              placeholder="UNI-7KQ4-M2XP-9HTA"
+              placeholder="BALLOT-7KQ4-M2XP-9HTA"
               value={reference}
               onChange={(e) => setReference(e.target.value)}
               autoComplete="off"

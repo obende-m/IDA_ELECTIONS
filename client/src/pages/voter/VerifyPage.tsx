@@ -60,7 +60,7 @@ export function VerifyPage() {
           </span>
           <h1 className="font-serif text-headline-xl">Don't use this link</h1>
           <p className="mt-4 text-body-lg text-secondary max-w-xl">
-            This link belongs to someone else. Please close this page and let the UNI Electoral Committee know, so they can protect that member's vote and send you your own link.
+            This link belongs to someone else. Please close this page and let the Electoral Committee know, so they can protect that member's vote and send you your own link.
           </p>
           <div className="mt-8 flex flex-wrap gap-3">
             <Button

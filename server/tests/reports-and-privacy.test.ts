@@ -91,6 +91,7 @@ for (const type of TYPES) {
       assert.ok(body.length > (format === "csv" ? 40 : 200), `${type}.${format} body too small (${body.length})`);
       if (format === 'pdf') assert.equal(body.subarray(0, 4).toString(), '%PDF');
       if (format === 'xlsx') assert.equal(body.subarray(0, 2).toString(), 'PK');
+      if (format === 'csv') assert.match(body.toString('utf8'), /^Platform,Ballotorg\r\nElection,[^\r\n]+\r\n\r\n/, `${type}.csv names the platform and election`);
       if (format === 'csv') assert.ok(!body.toString('utf8').includes(SECRET_NAME), `${type}.csv leaks a voter name`);
       assert.ok(!body.toString('latin1').includes(SECRET_NAME), `${type}.${format} leaks a voter name`);
     });

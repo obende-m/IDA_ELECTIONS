@@ -148,7 +148,7 @@ export async function drawVotedCard(input: VotedCardInput): Promise<Blob> {
   spaced(ctx, 7);
   ctx.font = `600 25px ${SANS}`;
   ctx.fillStyle = C.gold;
-  ctx.fillText('UNIVERSITY', W / 2 + 3.5, 462);
+  ctx.fillText('BALLOTORG', W / 2 + 3.5, 462);
   spaced(ctx, 0);
 
   // Headline: "I have voted." with "voted." in gold.
@@ -180,7 +180,7 @@ export async function drawVotedCard(input: VotedCardInput): Promise<Blob> {
   let y = 800 + (titleLines.length - 1) * (titleSize + 10);
 
   // Name badge (cream pill with a check), or a generic member badge.
-  const label = input.name?.trim() || 'Proud UNI voter';
+  const label = input.name?.trim() || 'Proud voter';
   y += 70;
   const nameSize = fit(ctx, label, (s) => `600 ${s}px ${SANS}`, 40, 26, 720);
   const textW = ctx.measureText(label).width;

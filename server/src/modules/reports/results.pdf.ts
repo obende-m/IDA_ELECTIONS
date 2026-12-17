@@ -3,6 +3,7 @@ import path from 'path';
 import PDFDocument from 'pdfkit';
 import type { Response } from 'express';
 import type { CandidateResult, ElectionAnalytics, PositionResult } from '../analytics/analytics.service';
+import { PLATFORM_NAME } from '../../lib/brand';
 
 /**
  * The results PDFs ("Official Election Results" and "Election Summary"): an A4 document in the
@@ -12,7 +13,6 @@ import type { CandidateResult, ElectionAnalytics, PositionResult } from '../anal
  * Only reads what getElectionAnalytics already returns; it never counts votes itself.
  */
 
-const ORG_NAME = 'University';
 const TIME_ZONE = 'Africa/Lagos';
 
 const C = {
@@ -273,7 +273,7 @@ class ResultsPdf {
       const y = PAGE.height - 40;
       doc.moveTo(M, y - 8).lineTo(PAGE.width - M, y - 8).lineWidth(0.6).strokeColor(C.line).stroke();
       this.font('body').fontSize(7.5).fillColor(C.muted);
-      doc.text(`${ORG_NAME} · Electronic Voting System · Generated ${generated} (Nigeria time)`, M, y, { width: CONTENT_W - 70, lineBreak: false });
+      doc.text(`${PLATFORM_NAME} · Electronic Voting System · Generated ${generated} (Nigeria time)`, M, y, { width: CONTENT_W - 70, lineBreak: false });
       this.font('mono').fontSize(7.5).fillColor(C.muted);
       doc.text(`PAGE ${i + 1} OF ${range.count}`, PAGE.width - M - 70, y, { width: 70, align: 'right', lineBreak: false });
     }
@@ -318,7 +318,7 @@ class ResultsPdf {
 
   coverBand() {
     const { doc, data } = this;
-    const bandH = 168;
+    const bandH = 182;
     doc.rect(0, 0, PAGE.width, bandH).fillColor(C.teal).fill();
     doc.rect(0, bandH, PAGE.width, 3).fillColor(C.gold).fill();
 
@@ -326,7 +326,7 @@ class ResultsPdf {
       doc.circle(M + 26, 52, 27).fillColor(C.white).fill();
       doc.image(LOGO_PATH, M + 4, 30, { width: 44, height: 44 });
     }
-    this.eyebrow(ORG_NAME, M + 66, 38, C.tealText);
+    this.eyebrow(PLATFORM_NAME, M + 66, 38, C.tealText);
     this.eyebrow('Electoral Committee', M + 66, 50, C.tealText);
 
     const certified = !!data.certifiedAt;
@@ -336,17 +336,21 @@ class ResultsPdf {
     if (certified) this.pill(status, PAGE.width - M - pillW, 36, C.gold, C.ink);
     else this.pill(status, PAGE.width - M - pillW, 36, C.tealText, C.white, { outline: true });
 
-    this.font('display').fontSize(30).fillColor(C.white);
-    doc.text(this.title, M, 88, { width: CONTENT_W, lineBreak: false });
+    // The election's own name is the headline; the report type sits above it.
+    this.eyebrow(this.title, M, 92, C.gold);
+    let size = 28;
+    this.nameFont(data.election.title, 'display').fontSize(size).fillColor(C.white);
+    while (size > 12 && doc.widthOfString(data.election.title) > CONTENT_W) doc.fontSize(--size);
+    doc.text(data.election.title, M, 120 - size * 0.6, { width: CONTENT_W, height: size * 1.2, lineBreak: false, ellipsis: true });
     this.font('body').fontSize(11).fillColor(C.tealText);
     const window = votingWindow(data.election);
-    doc.text([data.election.title, window].filter(Boolean).join('   ·   '), M, 128, { width: CONTENT_W, lineBreak: false, ellipsis: true });
+    doc.text(window ?? `${data.election.year}`, M, 141, { width: CONTENT_W, lineBreak: false, ellipsis: true });
     if (certified) {
       this.font('body').fontSize(8).fillColor(C.tealText);
-      doc.text(`Certified ${lagos(data.certifiedAt)} (Nigeria time). These figures are final.`, M, 146, { width: CONTENT_W, lineBreak: false });
+      doc.text(`Certified ${lagos(data.certifiedAt)} (Nigeria time). These figures are final.`, M, 159, { width: CONTENT_W, lineBreak: false });
     } else {
       this.font('body').fontSize(8).fillColor(C.tealText);
-      doc.text('Provisional: these figures are not yet certified and may change.', M, 146, { width: CONTENT_W, lineBreak: false });
+      doc.text('Provisional: these figures are not yet certified and may change.', M, 159, { width: CONTENT_W, lineBreak: false });
     }
     doc.y = bandH + 26;
   }
@@ -608,7 +612,7 @@ class ResultsPdf {
     const textY = doc.y;
     this.font('body').fontSize(9.5).fillColor(C.ink);
     doc.text(
-      `We, the undersigned members of the ${ORG_NAME} Electoral Committee, certify that the results above are a true and complete record of the ballots cast in the ${data.election.title}.`,
+      `We, the undersigned members of the Electoral Committee, certify that the results above are a true and complete record of the ballots cast in the ${data.election.title}.`,
       M,
       textY,
       { width: CONTENT_W, lineGap: 2 }
@@ -629,7 +633,7 @@ class ResultsPdf {
 }
 
 function startDocument(res: Response, filename: string): Doc {
-  const doc = new PDFDocument({ size: 'A4', margin: 0, bufferPages: true, autoFirstPage: true, info: { Title: filename.replace(/\.pdf$/, ''), Author: ORG_NAME } });
+  const doc = new PDFDocument({ size: 'A4', margin: 0, bufferPages: true, autoFirstPage: true, info: { Title: filename.replace(/\.pdf$/, ''), Author: PLATFORM_NAME } });
   res.setHeader('Content-Type', 'application/pdf');
   res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
   doc.pipe(res);

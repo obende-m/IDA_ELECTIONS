@@ -75,7 +75,7 @@ export function VoterFormModal({ open, onClose, voter, onSuccess }: VoterFormMod
   return (
     <Modal open={open} onClose={onClose} title={isEditing ? 'Edit Voter' : 'Add Voter'}>
       <form className="space-y-5" onSubmit={handleSubmit(onSubmit)} noValidate>
-        <Field label="Membership Number" placeholder="UNI-000-000" error={errors.membershipNumber?.message} {...register('membershipNumber')} />
+        <Field label="Membership Number" placeholder="000-000" error={errors.membershipNumber?.message} {...register('membershipNumber')} />
         <Field label="Full Name" error={errors.fullName?.message} {...register('fullName')} />
         <Field label="Email Address" type="email" error={errors.email?.message} {...register('email')} />
         <Field label="Phone Number" error={errors.phone?.message} {...register('phone')} />

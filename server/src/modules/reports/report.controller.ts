@@ -4,6 +4,7 @@ import { actorFromRequest } from '../../lib/actor';
 import { writeAuditLog } from '../../lib/audit';
 import { AppError } from '../../middleware/errorHandler';
 import { toCsv } from '../../lib/csv';
+import { PLATFORM_NAME } from '../../lib/brand';
 import * as reportService from './report.service';
 import * as reportPdf from './report.pdf';
 import { renderResultsPdf } from './results.pdf';
@@ -20,10 +21,12 @@ function sendExcel(res: Response, filename: string, buffer: Buffer) {
   res.send(buffer);
 }
 
-function sendCsv(res: Response, filename: string, csv: string) {
+/** Every CSV opens with the platform and election names, then a blank line, then the data. */
+function sendCsv(res: Response, filename: string, electionTitle: string, csv: string) {
+  const heading = toCsv([{ label: 'Election', value: electionTitle }], [{ key: 'label', header: 'Platform' }, { key: 'value', header: PLATFORM_NAME }]);
   res.setHeader('Content-Type', 'text/csv');
   res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
-  res.send(csv);
+  res.send(`${heading}\r\n\r\n${csv}`);
 }
 
 function positionResultsCsv(positions: reportService.PositionResultsReport['positions']): string {
@@ -86,7 +89,6 @@ export async function download(req: Request, res: Response) {
       if (format === 'xlsx') return sendExcel(res, 'election-summary.xlsx', await reportExcel.renderElectionSummaryExcel(report));
       const stats = toCsv(
         [
-          { metric: 'Election', value: report.analytics.election.title },
           { metric: 'Status', value: report.analytics.election.status },
           { metric: 'Duration', value: report.durationLabel },
           { metric: 'Registered Voters', value: report.analytics.registeredVoters },
@@ -100,13 +102,13 @@ export async function download(req: Request, res: Response) {
           { key: 'value', header: 'Value' },
         ]
       );
-      return sendCsv(res, 'election-summary.csv', `${stats}\r\n\r\n${positionResultsCsv(report.analytics.positions)}`);
+      return sendCsv(res, 'election-summary.csv', election.title, `${stats}\r\n\r\n${positionResultsCsv(report.analytics.positions)}`);
     }
     case 'positions': {
       const report = await reportService.buildPositionResults(election.id);
       if (format === 'pdf') return await renderResultsPdf(report, res, { filename: 'position-results.pdf', title: 'Official Election Results' });
       if (format === 'xlsx') return sendExcel(res, 'position-results.xlsx', await reportExcel.renderPositionResultsExcel(report));
-      return sendCsv(res, 'position-results.csv', positionResultsCsv(report.positions));
+      return sendCsv(res, 'position-results.csv', election.title, positionResultsCsv(report.positions));
     }
     case 'participation': {
       const report = await reportService.buildParticipationReport(election.id);
@@ -139,7 +141,7 @@ export async function download(req: Request, res: Response) {
           { key: 'turnout', header: 'Cumulative Turnout %' },
         ]
       );
-      return sendCsv(res, 'participation-report.csv', `${stats}\r\n\r\n${timeline}`);
+      return sendCsv(res, 'participation-report.csv', election.title, `${stats}\r\n\r\n${timeline}`);
     }
     case 'audit': {
       const from = typeof req.query.from === 'string' ? new Date(req.query.from) : undefined;
@@ -163,7 +165,7 @@ export async function download(req: Request, res: Response) {
           { key: 'targetType', header: 'Target Type' },
         ]
       );
-      return sendCsv(res, 'audit-report.csv', csv);
+      return sendCsv(res, 'audit-report.csv', election.title, csv);
     }
   }
 }
