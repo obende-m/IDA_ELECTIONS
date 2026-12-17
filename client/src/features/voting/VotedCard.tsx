@@ -37,7 +37,7 @@ export function VotedCard({ fullName, electionLabel }: Props) {
 
   if (failed) return null;
 
-  const fileName = 'I-have-voted-IDA.png';
+  const fileName = 'I-have-voted-UNI.png';
   const shareText = `I have voted in the ${electionLabel}. Have you voted yet? Use the personal voting link sent to you.`;
 
   const download = () => {
@@ -74,7 +74,7 @@ export function VotedCard({ fullName, electionLabel }: Props) {
           <p className="eyebrow">Encourage others</p>
           <h2 className="font-serif text-[1.5rem] sm:text-[1.75rem] leading-tight mt-2">Tell the group you have voted</h2>
           <p className="mt-3 text-[0.9375rem] text-secondary">
-            Share this card in your IDA groups to remind other members to vote. It does not show your reference number or who you voted for.
+            Share this card in your UNI groups to remind others to vote. It does not show your reference number or who you voted for.
           </p>
           {fullName && (
             <label className="mt-4 flex items-center gap-2.5 text-[0.9375rem] cursor-pointer select-none">

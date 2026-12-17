@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Ballotorg">
+  <circle cx="256" cy="256" r="256" fill="#0f4c45"/>
+  <path d="M166 108V296" stroke="#fbf6e9" stroke-width="46" stroke-linecap="round" fill="none"/>
+  <circle cx="266" cy="296" r="100" stroke="#fbf6e9" stroke-width="46" fill="none"/>
+  <path d="M236 286L268 320L378 188" stroke="#0f4c45" stroke-width="78" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  <path d="M236 286L268 320L378 188" stroke="#e2c870" stroke-width="46" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</svg>

@@ -41,13 +41,13 @@ test('feature stays off unless explicitly enabled and fully configured', () => {
 test('template variables are single-line and the token goes only in the button variable', () => {
   const vars = inviteTemplateVariables({
     fullName: '  Chinedu   Okafor ',
-    electionTitle: 'IDA\n2026   Election',
+    electionTitle: 'UNI\n2026   Election',
     endTime: new Date('2026-11-28T17:00:00Z'),
     rawToken: 'abc123',
     votingLink: 'https://example.org/vote/abc123',
   });
   assert.equal(vars['1'], 'Chinedu');
-  assert.equal(vars['2'], 'IDA 2026 Election');
+  assert.equal(vars['2'], 'UNI 2026 Election');
   assert.equal(vars['4'], 'abc123');
   for (const key of ['1', '2', '3']) {
     assert.ok(!/[\n\t]| {2,}/.test(vars[key]), `variable ${key} is not single-line`);

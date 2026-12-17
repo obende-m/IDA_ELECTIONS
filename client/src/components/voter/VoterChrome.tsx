@@ -53,7 +53,7 @@ export function VoterShell({
       <header className="no-print sticky top-0 z-40 bg-background/90 backdrop-blur-md border-b border-outline-variant">
         <div className={cn('mx-auto px-5 sm:px-8', width === 'lg' ? 'max-w-5xl' : 'max-w-2xl')}>
           <div className="h-16 flex items-center justify-between gap-4">
-            <Link to="/vote" aria-label="IDA Election Portal home" className="rounded-lg">
+            <Link to="/vote" aria-label="UNI Election Portal home" className="rounded-lg">
               <Brand subtitle="Election Portal" />
             </Link>
             {headerRight ?? (
@@ -78,7 +78,7 @@ export function VoterFooter() {
   return (
     <footer className="no-print border-t border-outline-variant">
       <div className="max-w-5xl mx-auto px-5 sm:px-8 py-6 flex flex-col sm:flex-row gap-2 justify-between text-[0.75rem] text-secondary">
-        <p>© {new Date().getFullYear()} Igarra Development Association · Electoral Committee</p>
+        <p>© {new Date().getFullYear()} University · Electoral Committee</p>
         <p>Need help? Contact the Electoral Committee — never share your voting link.</p>
       </div>
     </footer>

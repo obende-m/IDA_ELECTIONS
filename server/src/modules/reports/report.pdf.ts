@@ -37,7 +37,7 @@ function addHeader(doc: PDFKit.PDFDocument, reportTitle: string, electionTitle: 
     .fillColor(INK)
     .font('Helvetica-Bold')
     .fontSize(9)
-    .text('IGARRA DEVELOPMENT ASSOCIATION', PAGE_MARGIN, PAGE_MARGIN, { characterSpacing: 1 });
+    .text('UNIVERSITY', PAGE_MARGIN, PAGE_MARGIN, { characterSpacing: 1 });
   doc
     .font('Helvetica-Bold')
     .fontSize(20)
@@ -72,7 +72,7 @@ function addFooters(doc: PDFKit.PDFDocument) {
       .fillColor(SECONDARY)
       .font('Helvetica')
       .fontSize(8)
-      .text('Igarra Development Association (IDA) — Secure Electronic Voting System. Official Electoral Commission record.', PAGE_MARGIN, bottom, {
+      .text('University (UNI) — Secure Electronic Voting System. Official Electoral Commission record.', PAGE_MARGIN, bottom, {
         width: doc.page.width - PAGE_MARGIN * 2 - 60,
       });
     doc.text(`Page ${i + 1} of ${range.count}`, doc.page.width - PAGE_MARGIN - 60, bottom, { width: 60, align: 'right' });

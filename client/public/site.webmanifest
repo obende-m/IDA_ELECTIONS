@@ -1,7 +1,7 @@
 {
-  "name": "IDA Election Portal",
-  "short_name": "IDA Vote",
-  "description": "Official electronic voting portal of the Igarra Development Association.",
+  "name": "UNI Election Portal",
+  "short_name": "UNI Vote",
+  "description": "Official electronic voting portal of the University.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#f6f4ef",

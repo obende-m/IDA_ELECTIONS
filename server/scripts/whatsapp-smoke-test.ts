@@ -22,7 +22,7 @@ async function main() {
   const message = await client.messages.create({
     from: config.from,
     to: `whatsapp:${to}`,
-    body: 'IDA Elections: test message from the voting platform. If you can read this, automatic WhatsApp sending works.',
+    body: 'UNI Elections: test message from the voting platform. If you can read this, automatic WhatsApp sending works.',
   });
   console.log(`Twilio accepted the message (SID ${message.sid}, status ${message.status}). Check the phone ending ${to.slice(-4)}.`);
 }

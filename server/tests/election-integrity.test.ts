@@ -358,7 +358,7 @@ test('receipt check: a genuine reference is found however it is typed, a fake on
   assert.ok(found.linkHistory?.[0].usedAt, 'the link records when it was used');
   assert.ok(!('candidate' in found) && !JSON.stringify(found).includes(candidates[0].id), 'the receipt check never reveals the choices');
 
-  const fake = await votingService.verifyReceipt(election.id, 'IDA-AAAA-BBBB-CCCC', actor());
+  const fake = await votingService.verifyReceipt(election.id, 'UNI-AAAA-BBBB-CCCC', actor());
   assert.equal(fake.found, false);
   assert.equal(fake.voter, undefined);
 

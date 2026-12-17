@@ -4,11 +4,11 @@ import { writeAuditLog } from '../../lib/audit';
 import { AppError } from '../../middleware/errorHandler';
 import type { ForgotPasswordInput, LoginInput, ResetPasswordInput } from './auth.validation';
 
-const REFRESH_COOKIE_NAME = 'ida_refresh_token';
+const REFRESH_COOKIE_NAME = 'uni_refresh_token';
 const isProduction = process.env.NODE_ENV === 'production';
 
 // Defaults to 'strict', correct when frontend/backend share a site (same host, or same registrable
-// domain via subdomains — e.g. app.igarra-da.org + api.igarra-da.org). Set COOKIE_SAME_SITE=none in
+// domain via subdomains — e.g. app.example.org + api.example.org). Set COOKIE_SAME_SITE=none in
 // Render's env vars when deploying to default *.vercel.app/*.onrender.com domains, since those are
 // cross-site and a Strict cookie would simply never be sent — see requireTrustedOrigin (compensates
 // for the CSRF protection Strict was otherwise providing) in middleware/csrfOrigin.ts.
