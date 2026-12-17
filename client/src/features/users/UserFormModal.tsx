@@ -58,8 +58,8 @@ export function UserFormModal({ open, onClose, onSuccess }: UserFormModalProps) 
   return (
     <Modal open={open} onClose={onClose} title="Add Admin Account">
       <form className="space-y-5" onSubmit={handleSubmit(onSubmit)} noValidate>
-        <Field label="Full Name" error={errors.fullName?.message} {...register('fullName')} />
-        <Field label="Email Address" type="email" error={errors.email?.message} {...register('email')} />
+        <Field label="Full Name" placeholder="e.g. Ada Obi or Returning Officer" error={errors.fullName?.message} {...register('fullName')} />
+        <Field label="Email Address" type="email" placeholder="name@example.org" error={errors.email?.message} {...register('email')} />
         <SelectField label="Role" error={errors.role?.message} {...register('role')}>
           <option value="ADMIN">Admin</option>
           <option value="ELECTION_COMMITTEE">Election Committee</option>

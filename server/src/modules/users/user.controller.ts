@@ -1,7 +1,7 @@
 import type { Request, Response } from 'express';
 import { actorFromRequest } from '../../lib/actor';
 import * as userService from './user.service';
-import type { ChangeUserRoleInput, CreateUserInput, ResetUserPasswordInput } from './user.validation';
+import type { ChangeUserRoleInput, CreateUserInput, RenameUserInput, ResetUserPasswordInput } from './user.validation';
 
 export async function list(_req: Request, res: Response) {
   const users = await userService.listUsers();
@@ -20,6 +20,12 @@ export async function activate(req: Request, res: Response) {
 
 export async function deactivate(req: Request, res: Response) {
   const user = await userService.setUserActive(req.params.id, false, actorFromRequest(req), req);
+  res.json({ user });
+}
+
+export async function rename(req: Request, res: Response) {
+  const { fullName } = req.body as RenameUserInput;
+  const user = await userService.renameUser(req.params.id, fullName, actorFromRequest(req), req);
   res.json({ user });
 }
 

@@ -2,9 +2,10 @@ import { useState } from 'react';
 import { ActionMenu, Badge, Button, Card, DataTable, PageHeader, useConfirm, useToast, type DataTableColumn } from '../../components/ui';
 import { RestrictedNotice } from '../../components/AdminNotices';
 import { useAuth } from '../../features/auth/AuthContext';
-import { useChangeUserRole, useDeleteUser, useSetUserActive, useUsersList, useResetUserPassword } from '../../features/users/useUsers';
+import { useChangeUserRole, useDeleteUser, useRenameUser, useSetUserActive, useUsersList, useResetUserPassword } from '../../features/users/useUsers';
 import { UserFormModal } from '../../features/users/UserFormModal';
 import { ResetPasswordModal } from '../../features/users/ResetPasswordModal';
+import { RenameUserModal } from '../../features/users/RenameUserModal';
 import type { AdminUser } from '../../features/users/types';
 
 const ROLE: Record<AdminUser['role'], { label: string; desc: string; variant: 'teal' | 'gold' | 'outline' }> = {
@@ -17,11 +18,13 @@ const ROLE: Record<AdminUser['role'], { label: string; desc: string; variant: 't
 export function UsersPage() {
   const { toast } = useToast();
   const confirm = useConfirm();
-  const { user: currentUser } = useAuth();
+  const { user: currentUser, updateName } = useAuth();
   const isAuthorized = currentUser?.role === 'SUPER_ADMIN';
   const { data, isLoading, isError, error, refetch } = useUsersList();
   const [formOpen, setFormOpen] = useState(false);
   const [resetTarget, setResetTarget] = useState<AdminUser | null>(null);
+  const [renameTarget, setRenameTarget] = useState<AdminUser | null>(null);
+  const renameUser = useRenameUser();
   const setActive = useSetUserActive();
   const resetPassword = useResetUserPassword();
   const changeRole = useChangeUserRole();
@@ -57,6 +60,18 @@ export function UsersPage() {
       toast({ title: 'Account deleted', description: u.fullName, variant: 'success' });
     } catch (err) {
       toast({ title: 'Could not delete account', description: err instanceof Error ? err.message : undefined, variant: 'error' });
+    }
+  };
+
+  const handleRename = async (fullName: string) => {
+    if (!renameTarget) return;
+    try {
+      await renameUser.mutateAsync({ id: renameTarget.id, fullName });
+      if (renameTarget.id === currentUser?.id) updateName(fullName);
+      toast({ title: 'Name updated', description: fullName, variant: 'success' });
+      setRenameTarget(null);
+    } catch (err) {
+      toast({ title: 'Could not update the name', description: err instanceof Error ? err.message : undefined, variant: 'error' });
     }
   };
 
@@ -123,6 +138,7 @@ export function UsersPage() {
               label={`Actions for ${u.fullName}`}
               items={[
                 { label: u.role === 'ADMIN' ? 'Make Election Committee' : 'Make Administrator', icon: 'refresh', hidden: !canManage, onSelect: () => switchRole(u) },
+                { label: 'Edit name', icon: 'edit', onSelect: () => setRenameTarget(u) },
                 { label: 'Reset password', icon: 'key', onSelect: () => setResetTarget(u) },
                 { label: u.isActive ? 'Deactivate account' : 'Activate account', icon: u.isActive ? 'block' : 'check_circle', tone: u.isActive ? 'danger' : 'default', disabled: isSelf && u.isActive, onSelect: () => toggleActive(u) },
                 { label: 'Delete account', icon: 'delete', tone: 'danger', hidden: !canManage, onSelect: () => removeAccount(u) },
@@ -161,6 +177,7 @@ export function UsersPage() {
         <DataTable columns={columns} rows={users} rowKey={(u) => u.id} label="Admin accounts" emptyMessage="No accounts found." isLoading={isLoading} error={isError ? error : undefined} onRetry={() => refetch()} />
       </Card>
       <UserFormModal open={formOpen} onClose={() => setFormOpen(false)} onSuccess={(m) => toast({ title: m, variant: 'success' })} />
+      <RenameUserModal open={renameTarget !== null} currentName={renameTarget?.fullName ?? ''} loading={renameUser.isPending} onClose={() => setRenameTarget(null)} onConfirm={handleRename} />
       <ResetPasswordModal open={resetTarget !== null} fullName={resetTarget?.fullName ?? ''} loading={resetPassword.isPending} onClose={() => setResetTarget(null)} onConfirm={handleReset} />
     </>
   );

@@ -38,8 +38,6 @@ services:
         sync: false
       - key: COOKIE_SAME_SITE
         sync: false
-      - key: DEFAULT_ELECTION_TITLE
-        sync: false
       - key: SEED_ADMIN_EMAIL
         sync: false
       - key: SEED_ADMIN_NAME

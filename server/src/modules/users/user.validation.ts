@@ -17,6 +17,11 @@ export const changeUserRoleSchema = z.object({
   role: z.enum(['ADMIN', 'ELECTION_COMMITTEE']),
 });
 
+export const renameUserSchema = z.object({
+  fullName: z.string().trim().min(1, 'Name is required').max(100, 'Keep the name under 100 characters'),
+});
+
+export type RenameUserInput = z.infer<typeof renameUserSchema>;
 export type ChangeUserRoleInput = z.infer<typeof changeUserRoleSchema>;
 export type CreateUserInput = z.infer<typeof createUserSchema>;
 export type ResetUserPasswordInput = z.infer<typeof resetUserPasswordSchema>;

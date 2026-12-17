@@ -4,6 +4,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { Button, Card, CardHeader, CardTitle, ElectionStatusBadge, ErrorState, Field, Icon, PageHeader, PageSkeleton, useConfirm, useToast } from '../../components/ui';
 import { useCurrentElection, useUpdateElection, useOpenElection, usePauseElection, useResumeElection, useCloseElection, useArchiveElection } from '../../features/elections/useElection';
+import { isUnnamed } from '../../features/elections/unnamed';
 import { LockBanner } from '../../features/elections/LockBanner';
 import { useAuth } from '../../features/auth/AuthContext';
 import { canArchiveElection, canManageElection } from '../../features/auth/permissions';
@@ -13,7 +14,7 @@ import type { ElectionFormValues, ElectionStatus } from '../../features/election
 
 const electionSchema = z
   .object({
-    title: z.string().trim().min(1, 'Title is required'),
+    title: z.string().trim().min(1, 'Enter the name of the election'),
     year: z.coerce.number().int().min(2000).max(2200),
     description: z.string().trim().optional(),
     startTime: z.string().optional(),
@@ -75,7 +76,7 @@ export function SettingsPage() {
 
   useEffect(() => {
     if (election) {
-      reset({ title: election.title, year: election.year, description: election.description ?? '', startTime: isoToLocalInput(election.startTime), endTime: isoToLocalInput(election.endTime) });
+      reset({ title: isUnnamed(election.title) ? '' : election.title, year: election.year, description: election.description ?? '', startTime: isoToLocalInput(election.startTime), endTime: isoToLocalInput(election.endTime) });
     }
   }, [election, reset]);
 
@@ -204,10 +205,10 @@ export function SettingsPage() {
           </CardHeader>
           <form className="p-5 sm:p-6 space-y-6" onSubmit={handleSubmit(onSubmit)} noValidate>
             <div className="grid gap-5 sm:grid-cols-[1fr_9rem]">
-              <Field label="Election title" disabled={fieldsDisabled} error={errors.title?.message} {...register('title')} />
-              <Field label="Year" type="number" disabled={fieldsDisabled} error={errors.year?.message} {...register('year')} />
+              <Field label="Election title" placeholder="e.g. Students' Union General Election" hint="Include your organisation's name. Voters see this on the ballot, cards and results." disabled={fieldsDisabled} error={errors.title?.message} {...register('title')} />
+              <Field label="Year" type="number" placeholder={String(new Date().getFullYear())} disabled={fieldsDisabled} error={errors.year?.message} {...register('year')} />
             </div>
-            <Field label="Description" hint="Shown to admins only." disabled={fieldsDisabled} error={errors.description?.message} {...register('description')} />
+            <Field label="Description" placeholder="e.g. Election of executive officers for the new session" hint="Shown to admins only." disabled={fieldsDisabled} error={errors.description?.message} {...register('description')} />
 
             <fieldset className="space-y-4 pt-5 border-t border-outline-variant" disabled={fieldsDisabled}>
               <legend className="sr-only">Voting schedule</legend>

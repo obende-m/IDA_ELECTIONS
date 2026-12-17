@@ -10,6 +10,8 @@ interface AuthContextValue {
   status: AuthStatus;
   login: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
+  /** Reflects a change to the signed-in person's own display name without signing in again. */
+  updateName: (fullName: string) => void;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -59,7 +61,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [clearSession]);
 
-  return <AuthContext.Provider value={{ user, status, login, logout }}>{children}</AuthContext.Provider>;
+  const updateName = useCallback((fullName: string) => setUser((u) => (u ? { ...u, fullName } : u)), []);
+
+  return <AuthContext.Provider value={{ user, status, login, logout, updateName }}>{children}</AuthContext.Provider>;
 }
 
 export function useAuth(): AuthContextValue {

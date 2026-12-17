@@ -1,7 +1,7 @@
 {
   "name": "uni-voting-server",
   "version": "1.0.0",
-  "description": "Backend server for UNI Electronic Voting System",
+  "description": "Backend server for the Ballotorg election portal",
   "main": "dist/app.js",
   "scripts": {
     "dev": "ts-node-dev --respawn --transpile-only src/app.ts",

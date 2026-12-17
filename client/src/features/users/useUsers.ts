@@ -35,6 +35,14 @@ export function useChangeUserRole() {
   });
 }
 
+export function useRenameUser() {
+  const invalidate = useInvalidateUsers();
+  return useMutation({
+    mutationFn: ({ id, fullName }: { id: string; fullName: string }) => usersApi.rename(id, fullName),
+    onSuccess: invalidate,
+  });
+}
+
 export function useDeleteUser() {
   const invalidate = useInvalidateUsers();
   return useMutation({ mutationFn: (id: string) => usersApi.remove(id), onSuccess: invalidate });
