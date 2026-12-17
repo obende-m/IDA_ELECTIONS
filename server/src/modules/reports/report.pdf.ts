@@ -3,6 +3,7 @@ import path from 'path';
 import PDFDocument from 'pdfkit';
 import type { Response } from 'express';
 import { linkStatRows, type ParticipationReport, type AuditReport } from './report.service';
+import { PLATFORM_NAME } from '../../lib/brand';
 
 /**
  * Hand-drawn PDFs via PDFKit vector primitives — no Chromium/native-canvas dependency, no
@@ -37,7 +38,7 @@ function addHeader(doc: PDFKit.PDFDocument, reportTitle: string, electionTitle: 
     .fillColor(INK)
     .font('Helvetica-Bold')
     .fontSize(9)
-    .text('UNIVERSITY', PAGE_MARGIN, PAGE_MARGIN, { characterSpacing: 1 });
+    .text(PLATFORM_NAME.toUpperCase(), PAGE_MARGIN, PAGE_MARGIN, { characterSpacing: 1 });
   doc
     .font('Helvetica-Bold')
     .fontSize(20)
@@ -46,7 +47,7 @@ function addHeader(doc: PDFKit.PDFDocument, reportTitle: string, electionTitle: 
     .fillColor(SECONDARY)
     .font('Helvetica')
     .fontSize(11)
-    .text(electionTitle, PAGE_MARGIN, PAGE_MARGIN + 42);
+    .text(electionTitle, PAGE_MARGIN, PAGE_MARGIN + 42, { width: doc.page.width - PAGE_MARGIN * 2 - LOGO_SIZE - 12, height: 14, ellipsis: true });
   doc
     .fillColor(SECONDARY)
     .fontSize(9)
@@ -63,17 +64,20 @@ function addHeader(doc: PDFKit.PDFDocument, reportTitle: string, electionTitle: 
   doc.y = PAGE_MARGIN + 96;
 }
 
-function addFooters(doc: PDFKit.PDFDocument) {
+function addFooters(doc: PDFKit.PDFDocument, electionTitle: string) {
   const range = doc.bufferedPageRange();
   for (let i = range.start; i < range.start + range.count; i++) {
     doc.switchToPage(i);
+    doc.page.margins.bottom = 0; // the footer sits inside the margin; otherwise pdfkit pushes it onto a new page
     const bottom = doc.page.height - PAGE_MARGIN + 10;
     doc
       .fillColor(SECONDARY)
       .font('Helvetica')
       .fontSize(8)
-      .text('University (UNI) — Secure Electronic Voting System. Official Electoral Commission record.', PAGE_MARGIN, bottom, {
-        width: doc.page.width - PAGE_MARGIN * 2 - 60,
+      .text(`${PLATFORM_NAME} · ${electionTitle} · Official Electoral Committee record`, PAGE_MARGIN, bottom, {
+        width: doc.page.width - PAGE_MARGIN * 2 - 70,
+        height: 10,
+        ellipsis: true,
       });
     doc.text(`Page ${i + 1} of ${range.count}`, doc.page.width - PAGE_MARGIN - 60, bottom, { width: 60, align: 'right' });
   }
@@ -132,13 +136,13 @@ export function renderParticipationPdf(report: ParticipationReport, res: Respons
     }
   }
 
-  addFooters(doc);
+  addFooters(doc, report.election.title);
   doc.end();
 }
 
 export function renderAuditPdf(report: AuditReport, res: Response) {
   const doc = newDocument(res, 'audit-report.pdf');
-  addHeader(doc, 'Audit Report', `Election ${report.electionId}`);
+  addHeader(doc, 'Audit Report', report.electionTitle);
 
   if (report.entries.length === 0) {
     doc.fillColor(SECONDARY).font('Helvetica-Oblique').fontSize(10).text('No audit entries in this range.');
@@ -155,6 +159,6 @@ export function renderAuditPdf(report: AuditReport, res: Response) {
     doc.moveDown(0.6);
   }
 
-  addFooters(doc);
+  addFooters(doc, report.electionTitle);
   doc.end();
 }

@@ -15,7 +15,7 @@ export interface SmsConfig {
   accountSid: string;
   apiKeySid: string;
   apiKeySecret: string;
-  from: string; // Alphanumeric Sender ID (e.g. UNIVote) or an E.164 number
+  from: string; // Alphanumeric Sender ID (e.g. Ballotorg) or an E.164 number
   statusCallback?: string;
 }
 
@@ -64,7 +64,7 @@ function formatClosesShort(endTime: Date | null): string | null {
 
 /**
  * The shortest invite that still reads well. Prefers a single SMS segment (160 chars: half the cost),
- * dropping the closing time and then the name to get there; current links (43-char tokens) always fit.
+ * dropping "Works once", then the closing time, then the name to get there; current links (43-char tokens) always fit.
  * Older, longer links fall back to a two-segment version with the election title.
  */
 export function inviteSmsText(d: InviteDetails): string {
@@ -73,9 +73,14 @@ export function inviteSmsText(d: InviteDetails): string {
   const closes = formatClosesShort(d.endTime);
 
   const onePart = [
-    ...(closes ? [`${firstName}, your UNI voting link:\n${d.votingLink}\nWorks once. Do not share. Closes ${closes}.`] : []),
-    `Dear ${firstName}, your UNI voting link:\n${d.votingLink}\nWorks once. Do not share.`,
-    `Your UNI voting link:\n${d.votingLink}\nWorks once. Do not share.`,
+    ...(closes
+      ? [
+          `${firstName}, your voting link:\n${d.votingLink}\nWorks once. Do not share. Closes ${closes}.`,
+          `${firstName}, your voting link:\n${d.votingLink}\nDo not share. Closes ${closes}.`,
+        ]
+      : []),
+    `Dear ${firstName}, your voting link:\n${d.votingLink}\nWorks once. Do not share.`,
+    `Your voting link:\n${d.votingLink}\nWorks once. Do not share.`,
   ];
   const fit = onePart.find((text) => text.length <= SMS_ONE_PART);
   if (fit) return fit;
@@ -85,7 +90,7 @@ export function inviteSmsText(d: InviteDetails): string {
       `Dear ${firstName}, your personal voting link${withTitle && title ? ` for the ${title}` : ''}:`,
       d.votingLink,
       `It works once. Do not share it.${withCloses && closes ? ` Closes ${closes}.` : ''}`,
-      '- UNI Electoral Committee',
+      '- Electoral Committee',
     ].join('\n');
 
   for (const [withTitle, withCloses] of [[true, true], [true, false], [false, false]] as const) {

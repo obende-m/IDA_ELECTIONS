@@ -52,7 +52,7 @@ export function LoginPage() {
           </p>
           <p className="mt-6 text-on-primary/65 max-w-md">Every sign-in and every administrative action in this portal is permanently written to the audit trail.</p>
         </div>
-        <p className="relative font-mono text-[0.6875rem] uppercase tracking-[0.12em] text-on-primary/45">University</p>
+        <p className="relative font-mono text-[0.6875rem] uppercase tracking-[0.12em] text-on-primary/45">Ballotorg</p>
       </aside>
 
       <main className="flex flex-col">

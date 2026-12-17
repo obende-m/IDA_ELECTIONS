@@ -258,7 +258,7 @@ function AdminShell() {
 
         <footer className="border-t border-outline-variant">
           <div className="max-w-[90rem] mx-auto px-4 sm:px-6 lg:px-10 py-5 flex flex-col sm:flex-row justify-between gap-2 text-[0.75rem] text-secondary">
-            <p>© {new Date().getFullYear()} University. Electoral Committee portal.</p>
+            <p>© {new Date().getFullYear()} Ballotorg. Electoral Committee portal.</p>
             <p className="font-mono uppercase tracking-[0.1em]">All administrative actions are audit-logged</p>
           </div>
         </footer>

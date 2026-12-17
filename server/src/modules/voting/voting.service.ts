@@ -241,8 +241,8 @@ export async function listVoteRecords(electionId: string, query: VoteRecordsQuer
 }
 
 /**
- * Receipt numbers as voters read them out: any case, spaces or missing dashes. "uni 7kq4m2xp9hta"
- * becomes "UNI-7KQ4-M2XP-9HTA"; anything that isn't a whole receipt is returned upper-cased with
+ * Receipt numbers as voters read them out: any case, spaces or missing dashes. "ballot 7kq4m2xp9hta"
+ * becomes "BALLOT-7KQ4-M2XP-9HTA"; anything that isn't a whole receipt is returned upper-cased with
  * spaces removed, so partial searches still work.
  */
 export function normalizeReference(input: string): string {

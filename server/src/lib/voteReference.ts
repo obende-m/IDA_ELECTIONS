@@ -8,5 +8,5 @@ export function generateVoteReferenceNumber(): string {
   const randomChars = Array.from(crypto.randomBytes(12))
     .map((byte) => SAFE_ALPHABET[byte % SAFE_ALPHABET.length])
     .join('');
-  return `UNI-${randomChars.slice(0, 4)}-${randomChars.slice(4, 8)}-${randomChars.slice(8, 12)}`;
+  return `BALLOT-${randomChars.slice(0, 4)}-${randomChars.slice(4, 8)}-${randomChars.slice(8, 12)}`;
 }

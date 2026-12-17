@@ -1,5 +1,6 @@
 import ExcelJS from 'exceljs';
 import { linkStatRows, type ElectionSummaryReport, type PositionResultsReport, type ParticipationReport, type AuditReport } from './report.service';
+import { PLATFORM_NAME } from '../../lib/brand';
 
 const HEADER_FILL: ExcelJS.Fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1C1B1B' } };
 const HEADER_FONT: Partial<ExcelJS.Font> = { bold: true, color: { argb: 'FFFFFFFF' } };
@@ -9,6 +10,16 @@ function styleHeaderRow(row: ExcelJS.Row) {
     cell.font = HEADER_FONT;
     cell.fill = HEADER_FILL;
   });
+}
+
+/** Puts "Ballotorg · <election>" on the first row of every sheet, so a sheet still says what it is when copied or printed alone. */
+async function toBuffer(workbook: ExcelJS.Workbook, electionTitle: string): Promise<Buffer> {
+  workbook.creator = PLATFORM_NAME;
+  workbook.title = electionTitle;
+  for (const sheet of workbook.worksheets) {
+    sheet.insertRow(1, [`${PLATFORM_NAME} · ${electionTitle}`]).font = { bold: true, size: 13 };
+  }
+  return Buffer.from(await workbook.xlsx.writeBuffer());
 }
 
 function addStatsSheet(workbook: ExcelJS.Workbook, name: string, stats: [string, string | number][]) {
@@ -53,13 +64,13 @@ export async function renderElectionSummaryExcel(report: ElectionSummaryReport):
     ['Certification', report.certificationLabel ?? 'Not yet certified'],
   ]);
   for (const position of report.analytics.positions) addPositionSheet(workbook, position);
-  return Buffer.from(await workbook.xlsx.writeBuffer());
+  return toBuffer(workbook, report.analytics.election.title);
 }
 
 export async function renderPositionResultsExcel(report: PositionResultsReport): Promise<Buffer> {
   const workbook = new ExcelJS.Workbook();
   for (const position of report.positions) addPositionSheet(workbook, position);
-  return Buffer.from(await workbook.xlsx.writeBuffer());
+  return toBuffer(workbook, report.election.title);
 }
 
 export async function renderParticipationExcel(report: ParticipationReport): Promise<Buffer> {
@@ -88,7 +99,7 @@ export async function renderParticipationExcel(report: ParticipationReport): Pro
       turnout: point.cumulativeTurnoutPct,
     });
   }
-  return Buffer.from(await workbook.xlsx.writeBuffer());
+  return toBuffer(workbook, report.election.title);
 }
 
 export async function renderAuditExcel(report: AuditReport): Promise<Buffer> {
@@ -111,5 +122,5 @@ export async function renderAuditExcel(report: AuditReport): Promise<Buffer> {
       targetType: entry.targetType ?? '—',
     });
   }
-  return Buffer.from(await workbook.xlsx.writeBuffer());
+  return toBuffer(workbook, report.electionTitle);
 }

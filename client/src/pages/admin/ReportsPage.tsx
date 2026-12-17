@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Icon, PageHeader, useToast } from '../../components/ui';
 import { reportsApi, type ReportFormat, type ReportType } from '../../features/reports/reportsApi';
+import { useCurrentElection } from '../../features/elections/useElection';
 import { cn } from '../../lib/cn';
 
 const REPORTS: { type: ReportType; title: string; description: string; icon: string }[] = [
@@ -19,6 +20,7 @@ const FORMATS: { format: ReportFormat; label: string; hint: string }[] = [
 /** Report catalogue as an editorial ruled list: each report, its purpose, and its export formats. */
 export function ReportsPage() {
   const { toast } = useToast();
+  const election = useCurrentElection().data?.election;
   const [downloading, setDownloading] = useState<string | null>(null);
 
   const download = async (type: ReportType, format: ReportFormat) => {
@@ -36,7 +38,7 @@ export function ReportsPage() {
 
   return (
     <>
-      <PageHeader kicker="Oversight" title="Reports" description="Generate official exports. Every download is recorded in the audit trail." />
+      <PageHeader kicker={election?.title ?? 'Oversight'} title="Reports" description="Generate official exports. Every download is recorded in the audit trail." />
       <ol className="border-t border-on-background">
         {REPORTS.map((r, i) => (
           <li key={r.type} className="animate-rise grid gap-5 lg:grid-cols-[3rem_1fr_auto] items-center py-7 border-b border-outline-variant" style={{ animationDelay: `${i * 60}ms` }}>

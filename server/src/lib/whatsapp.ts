@@ -105,7 +105,7 @@ export function formatCloses(endTime: Date | null): string | null {
 export function inviteTemplateVariables(d: InviteDetails): Record<string, string> {
   return {
     '1': oneLine(d.fullName.trim().split(/\s+/)[0] || 'Member'),
-    '2': oneLine(d.electionTitle || 'UNI election'),
+    '2': oneLine(d.electionTitle || 'election'),
     '3': oneLine(formatCloses(d.endTime) ?? 'at the time announced by the committee'),
     '4': d.rawToken,
   };
@@ -118,7 +118,7 @@ export function inviteSandboxText(d: InviteDetails): string {
   return [
     `Dear ${firstName},`,
     '',
-    `You are invited to vote in the ${d.electionTitle || 'UNI election'}.`,
+    `You are invited to vote in the ${d.electionTitle || 'election'}.`,
     '',
     'Below is your personal voting link:',
     '',
@@ -128,7 +128,7 @@ export function inviteSandboxText(d: InviteDetails): string {
     ...(closes ? ['', `Voting closes: ${closes}.`] : []),
     '',
     'Thank you.',
-    'UNI Electoral Committee',
+    'Electoral Committee',
   ].join('\n');
 }
 

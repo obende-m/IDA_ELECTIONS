@@ -31,8 +31,17 @@ test('with current links the invite is ONE SMS part, whatever the name', () => {
 test('short names keep the name and the closing time (Lagos time)', () => {
   const token = generateVotingToken();
   const text = inviteSmsText({ fullName: 'Ada Obi', electionTitle: 'UNI Election', endTime: closesAt, rawToken: token, votingLink: BASE + token });
-  assert.match(text, /^Ada, your UNI voting link:/);
+  assert.match(text, /^Ada, your voting link:/);
   assert.match(text, /Closes 28 Nov, 18:00\.$/);
+});
+
+test('everyday-length names keep the closing time in one part', () => {
+  for (const fullName of ['Michael Obi', 'Oluwaseyi Ade', 'Christopher Eze']) {
+    const token = generateVotingToken();
+    const text = inviteSmsText({ fullName, electionTitle: 'General Election', endTime: closesAt, rawToken: token, votingLink: BASE + token });
+    assert.ok(text.length <= SMS_ONE_PART, `${text.length} chars`);
+    assert.match(text, /Closes 28 Nov, 18:00\.$/);
+  }
 });
 
 test('older 96-character links still fit in two parts', () => {
@@ -56,11 +65,11 @@ test('no brand names that Nigerian operators filter', () => {
 });
 
 test('SMS stays off unless explicitly enabled with a sender', () => {
-  const full = { SMS_ENABLED: 'true', TWILIO_ACCOUNT_SID: 'AC1', TWILIO_API_KEY_SID: 'SK1', TWILIO_API_KEY_SECRET: 'secret', TWILIO_SMS_FROM: 'UNIVote' };
+  const full = { SMS_ENABLED: 'true', TWILIO_ACCOUNT_SID: 'AC1', TWILIO_API_KEY_SID: 'SK1', TWILIO_API_KEY_SECRET: 'secret', TWILIO_SMS_FROM: 'Ballotorg' };
   assert.equal(getSmsConfig({}), null);
   assert.equal(getSmsConfig({ ...full, SMS_ENABLED: 'false' }), null);
   assert.equal(getSmsConfig({ ...full, TWILIO_SMS_FROM: '' }), null);
-  assert.equal(getSmsConfig(full)?.from, 'UNIVote');
+  assert.equal(getSmsConfig(full)?.from, 'Ballotorg');
 });
 
 test('settings pasted with quotes or spaces still work (the Twilio library rejects " ACxxx")', () => {
@@ -69,11 +78,11 @@ test('settings pasted with quotes or spaces still work (the Twilio library rejec
     TWILIO_ACCOUNT_SID: '"AC123"',
     TWILIO_API_KEY_SID: ' SK123\n',
     TWILIO_API_KEY_SECRET: "'secret' ",
-    TWILIO_SMS_FROM: '"UNIVote"',
+    TWILIO_SMS_FROM: '"Ballotorg"',
   });
   assert.equal(cfg?.accountSid, 'AC123');
   assert.equal(cfg?.apiKeySid, 'SK123');
   assert.equal(cfg?.apiKeySecret, 'secret');
-  assert.equal(cfg?.from, 'UNIVote');
+  assert.equal(cfg?.from, 'Ballotorg');
   assert.equal(getSmsConfig({ SMS_ENABLED: 'true', TWILIO_ACCOUNT_SID: '""', TWILIO_API_KEY_SID: 'SK1', TWILIO_API_KEY_SECRET: 's', TWILIO_SMS_FROM: 'X' }), null);
 });

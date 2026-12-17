@@ -110,12 +110,14 @@ export interface AuditReportEntry {
 
 export interface AuditReport {
   electionId: string;
+  electionTitle: string;
   from: string | null;
   to: string | null;
   entries: AuditReportEntry[];
 }
 
 export async function buildAuditReport(electionId: string, range: { from?: Date; to?: Date } = {}): Promise<AuditReport> {
+  const election = await prisma.election.findUniqueOrThrow({ where: { id: electionId }, select: { title: true } });
   const logs = await prisma.auditLog.findMany({
     where: {
       electionId,
@@ -128,6 +130,7 @@ export async function buildAuditReport(electionId: string, range: { from?: Date;
 
   return {
     electionId,
+    electionTitle: election.title,
     from: range.from?.toISOString() ?? null,
     to: range.to?.toISOString() ?? null,
     entries: logs.map((log) => ({

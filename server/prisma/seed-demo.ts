@@ -32,9 +32,9 @@ async function main() {
   const now = Date.now();
   const election = await prisma.election.create({
     data: {
-      title: 'UNI General Election',
+      title: 'General Election',
       year: 2026,
-      description: 'Demo election for the University.',
+      description: 'Demo election.',
       status: 'ACTIVE',
       startTime: new Date(now - 3 * 3600_000),
       endTime: new Date(now + 2 * 86400_000),
