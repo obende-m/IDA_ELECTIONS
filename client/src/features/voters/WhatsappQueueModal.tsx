@@ -12,7 +12,7 @@ interface Props {
   endTime?: string | null;
 }
 
-const SENT_KEY = 'ida-whatsapp-opened';
+const SENT_KEY = 'uni-whatsapp-opened';
 
 /** Which links this browser has already opened in WhatsApp (keyed by voter + link tail so a replaced link counts as new). */
 function loadOpened(): Set<string> {
@@ -69,7 +69,7 @@ export function WhatsappQueueModal({ open, onClose, electionTitle, startTime, en
       buildInviteMessage({ fullName: v.fullName, votingLink: v.votingLink, electionTitle, startTime, endTime })
     );
     if (!url) return;
-    window.open(url, 'ida-whatsapp'); // same tab each time, so the admin isn't left with dozens of tabs
+    window.open(url, 'uni-whatsapp'); // same tab each time, so the admin isn't left with dozens of tabs
     setOpened((prev) => {
       const next = new Set(prev).add(keyOf(v));
       saveOpened(next);

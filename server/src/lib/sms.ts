@@ -15,7 +15,7 @@ export interface SmsConfig {
   accountSid: string;
   apiKeySid: string;
   apiKeySecret: string;
-  from: string; // Alphanumeric Sender ID (e.g. IDAElection) or an E.164 number
+  from: string; // Alphanumeric Sender ID (e.g. UNIVote) or an E.164 number
   statusCallback?: string;
 }
 
@@ -73,9 +73,9 @@ export function inviteSmsText(d: InviteDetails): string {
   const closes = formatClosesShort(d.endTime);
 
   const onePart = [
-    ...(closes ? [`${firstName}, your IDA voting link:\n${d.votingLink}\nWorks once. Do not share. Closes ${closes}.`] : []),
-    `Dear ${firstName}, your IDA voting link:\n${d.votingLink}\nWorks once. Do not share.`,
-    `Your IDA voting link:\n${d.votingLink}\nWorks once. Do not share.`,
+    ...(closes ? [`${firstName}, your UNI voting link:\n${d.votingLink}\nWorks once. Do not share. Closes ${closes}.`] : []),
+    `Dear ${firstName}, your UNI voting link:\n${d.votingLink}\nWorks once. Do not share.`,
+    `Your UNI voting link:\n${d.votingLink}\nWorks once. Do not share.`,
   ];
   const fit = onePart.find((text) => text.length <= SMS_ONE_PART);
   if (fit) return fit;
@@ -85,7 +85,7 @@ export function inviteSmsText(d: InviteDetails): string {
       `Dear ${firstName}, your personal voting link${withTitle && title ? ` for the ${title}` : ''}:`,
       d.votingLink,
       `It works once. Do not share it.${withCloses && closes ? ` Closes ${closes}.` : ''}`,
-      '- IDA Electoral Committee',
+      '- UNI Electoral Committee',
     ].join('\n');
 
   for (const [withTitle, withCloses] of [[true, true], [true, false], [false, false]] as const) {

@@ -12,7 +12,7 @@ import type { CandidateResult, ElectionAnalytics, PositionResult } from '../anal
  * Only reads what getElectionAnalytics already returns; it never counts votes itself.
  */
 
-const ORG_NAME = 'Igarra Development Association';
+const ORG_NAME = 'University';
 const TIME_ZONE = 'Africa/Lagos';
 
 const C = {

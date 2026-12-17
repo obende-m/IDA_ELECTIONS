@@ -19,7 +19,7 @@ export function SuccessPage() {
   if (!referenceNumber) return <VotingLinkRequiredNotice />;
 
   const election = ballot?.election;
-  const electionLabel = election ? (election.title.includes(String(election.year)) ? election.title : `${election.title} ${election.year}`) : 'IDA Election';
+  const electionLabel = election ? (election.title.includes(String(election.year)) ? election.title : `${election.title} ${election.year}`) : 'UNI Election';
 
   const copy = async () => {
     try {
@@ -46,7 +46,7 @@ export function SuccessPage() {
 
       <section aria-label="Voting receipt" className="print-receipt mt-10 rounded-2xl border border-outline-variant bg-surface-container-lowest overflow-hidden animate-rise" style={{ animationDelay: '120ms' }}>
         <div className="hidden print:block p-6 pb-0">
-          <p className="eyebrow">Igarra Development Association</p>
+          <p className="eyebrow">University</p>
           <h2 className="font-serif text-[1.5rem]">Voter receipt — {electionLabel}</h2>
         </div>
         <div className="p-6 sm:p-8">

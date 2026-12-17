@@ -32,9 +32,9 @@ async function main() {
   const now = Date.now();
   const election = await prisma.election.create({
     data: {
-      title: 'IDA General Election',
+      title: 'UNI General Election',
       year: 2026,
-      description: 'Election of the Executive Officers of the Igarra Development Association.',
+      description: 'Demo election for the University.',
       status: 'ACTIVE',
       startTime: new Date(now - 3 * 3600_000),
       endTime: new Date(now + 2 * 86400_000),
@@ -59,7 +59,7 @@ async function main() {
     const voter = await prisma.voter.create({
       data: {
         electionId: election.id,
-        membershipNumber: `IDA-${String(100 + i).padStart(3, '0')}-${String(200 + i * 7).padStart(3, '0')}`,
+        membershipNumber: `UNI-${String(100 + i).padStart(3, '0')}-${String(200 + i * 7).padStart(3, '0')}`,
         fullName: `${FIRST[i % FIRST.length]} ${LAST[i % LAST.length]}`,
         email: `member${i}@example.org`,
         phone: `0803${String(1000000 + i * 1234).slice(0, 7)}`,

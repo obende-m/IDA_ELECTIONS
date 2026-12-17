@@ -153,7 +153,7 @@ model Voter {
   id               String            @id @default(uuid())
   electionId       String
   election         Election          @relation(fields: [electionId], references: [id], onDelete: Cascade)
-  membershipNumber String            // e.g. IDA-000-000
+  membershipNumber String            // e.g. UNI-000-000
   fullName         String
   email            String?
   phone            String?

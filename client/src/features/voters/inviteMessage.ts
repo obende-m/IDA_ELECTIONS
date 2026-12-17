@@ -101,7 +101,7 @@ export function buildInviteMessage({ fullName, votingLink, electionTitle, startT
   return [
     `Dear ${firstName},`,
     '',
-    `You are invited to vote in the ${electionTitle || 'IDA election'}.`,
+    `You are invited to vote in the ${electionTitle || 'UNI election'}.`,
     '',
     'Below is your personal voting link:',
     '',
@@ -113,7 +113,7 @@ export function buildInviteMessage({ fullName, votingLink, electionTitle, startT
     ...(closes ? [`Voting closes: ${closes}.`] : []),
     '',
     'Thank you.',
-    'IDA Electoral Committee',
+    'UNI Electoral Committee',
   ].join('\n');
 }
 
@@ -128,11 +128,11 @@ export function buildShortSmsMessage({ fullName, votingLink, startTime, endTime 
   const times = shortVotingWindow(startTime, endTime);
   const footer = [times, 'Do not share.'].filter(Boolean).join(' ');
 
-  const full = `Dear ${firstName}, your IDA voting link:\n${votingLink}\n${footer}`;
+  const full = `Dear ${firstName}, your UNI voting link:\n${votingLink}\n${footer}`;
   const onePart = [
     full,
-    `${firstName}, your IDA voting link:\n${votingLink}\n${footer}`,
-    `Your IDA voting link:\n${votingLink}\n${footer}`,
+    `${firstName}, your UNI voting link:\n${votingLink}\n${footer}`,
+    `Your UNI voting link:\n${votingLink}\n${footer}`,
   ];
   // Older, longer links can't fit in one part whatever we cut, so send the full wording in two.
   return onePart.find((t) => t.length <= SMS_ONE_PART) ?? full;

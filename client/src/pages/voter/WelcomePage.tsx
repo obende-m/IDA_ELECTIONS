@@ -22,14 +22,14 @@ export function WelcomePage() {
     <VoterShell width="lg">
       <section className="animate-rise grid gap-10 lg:grid-cols-[1.2fr_1fr] lg:gap-16 items-end pt-2 sm:pt-6">
         <div>
-          <p className="eyebrow mb-5">Igarra Development Association · {year ? `${year} ` : ''}General Election</p>
+          <p className="eyebrow mb-5">University · {year ? `${year} ` : ''}General Election</p>
           <h1 className="font-serif text-display text-on-background">
             Every member,
             <br />
             <span className="italic font-normal text-primary">one voice.</span>
           </h1>
           <p className="mt-6 text-body-lg text-on-surface-variant max-w-lg">
-            The official, secure way to vote for the officers of the Igarra Development Association — from your phone, in a few minutes.
+            The official, secure way to vote in the University election — from your phone, in a few minutes.
           </p>
 
           <div className="mt-9 flex flex-col sm:flex-row gap-3">
@@ -101,7 +101,7 @@ export function WelcomePage() {
       <section className="mt-16 grid gap-4 sm:grid-cols-2">
         <div className="rounded-xl border border-outline-variant bg-surface-container-lowest p-6">
           <p className="eyebrow mb-2">Lost your link?</p>
-          <p className="text-body-md text-on-surface-variant">Contact the IDA Electoral Committee. They can cancel the old link and send you a new one.</p>
+          <p className="text-body-md text-on-surface-variant">Contact the UNI Electoral Committee. They can cancel the old link and send you a new one.</p>
         </div>
         <div className="rounded-xl border border-outline-variant bg-surface-container-lowest p-6">
           <p className="eyebrow mb-2">Keep it private</p>

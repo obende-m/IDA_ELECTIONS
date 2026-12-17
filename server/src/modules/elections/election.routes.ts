@@ -25,7 +25,7 @@ router.post('/current/lock', requireRole('ELECTION_COMMITTEE'), validateBody(loc
 // already let ADMIN through, so this second check narrows just this route.
 router.post('/current/unlock', requireRole('SUPER_ADMIN'), validateBody(unlockReasonSchema), asyncHandler(electionController.unlock));
 
-// Multi-election create/list/switch lands if IDA ever needs more than one election running;
+// Multi-election create/list/switch lands if UNI ever needs more than one election running;
 // everything else here is a placeholder until then.
 router.all('*', notImplementedHandler('Election Management'));
 

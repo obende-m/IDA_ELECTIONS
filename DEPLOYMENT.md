@@ -51,8 +51,8 @@ domain (see the last section).
 
 ## Upgrading to a custom domain later
 
-If you register a domain (e.g. `igarra-da.org`) and deploy the frontend/backend as subdomains of it
-(`app.igarra-da.org` + `api.igarra-da.org`), they become "same-site" for cookie purposes. At that
+If you register a domain (e.g. `example.org`) and deploy the frontend/backend as subdomains of it
+(`app.example.org` + `api.example.org`), they become "same-site" for cookie purposes. At that
 point:
 1. Set `COOKIE_SAME_SITE=strict` on Render (back to the stricter default).
 2. Point DNS for both subdomains.

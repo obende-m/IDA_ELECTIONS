@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useState, type ReactNode } from 'react';
 import type { Ballot, BallotSelections, ResolvedVotingSession } from './types';
 
-const STORAGE_KEY = 'ida_voting_session';
+const STORAGE_KEY = 'uni_voting_session';
 
 interface StoredState {
   session: ResolvedVotingSession | null;
