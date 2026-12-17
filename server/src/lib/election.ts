@@ -5,6 +5,9 @@ import type { Election } from '@prisma/client';
 
 const SYSTEM_ACTOR_NAME = 'Automated Election Schedule';
 
+/** A new election's title until someone names it. The admin screens prompt for a real name while this is set. */
+export const UNNAMED_ELECTION_TITLE = 'Untitled election';
+
 /**
  * Returns the election that voter/candidate/position management currently operates on, defaulting
  * to the most recently created non-archived election. Full election creation/switching UI lands
@@ -21,7 +24,7 @@ export async function getCurrentElection(): Promise<Election> {
     existing ??
     (await prisma.election.create({
       data: {
-        title: process.env.DEFAULT_ELECTION_TITLE ?? 'General Election',
+        title: UNNAMED_ELECTION_TITLE,
         year: new Date().getFullYear(),
         status: 'DRAFT',
       },

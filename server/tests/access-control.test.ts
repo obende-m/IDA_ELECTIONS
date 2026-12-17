@@ -228,6 +228,27 @@ test('role changes and deletion are Super Admin only, and cannot touch Super Adm
   assert.ok(await prisma.user.findUnique({ where: { id: otherSuper.id } }), 'the Super Admin is still there');
 });
 
+test('Super Admin can rename any account, including their own; it is audited and nobody else can', async () => {
+  const superAdmin = await login(emails.SUPER_ADMIN);
+  const me = await prisma.user.findUniqueOrThrow({ where: { email: emails.SUPER_ADMIN } });
+  const committee = await login(emails.ELECTION_COMMITTEE);
+  const rename = (token: string, fullName: string, id = me.id) => api(`/users/${id}/name`, { method: 'PATCH', token, body: { fullName } });
+
+  assert.equal((await rename(committee, 'Nope')).status, 403);
+  assert.equal((await rename(superAdmin, '   ')).status, 400, 'a blank name is refused');
+  assert.equal((await rename(superAdmin, 'Nobody', '00000000-0000-0000-0000-000000000000')).status, 404);
+
+  const res = await rename(superAdmin, '  Ballotorg Admin ');
+  assert.equal(res.status, 200);
+  const { user } = (await res.json()) as { user: Record<string, unknown> };
+  assert.equal(user.fullName, 'Ballotorg Admin');
+  assert.equal(user.role, 'SUPER_ADMIN');
+  assert.equal('passwordHash' in user, false);
+
+  const audits = await prisma.auditLog.findMany({ where: { action: 'ADMIN_USER_RENAMED', targetId: me.id } });
+  assert.equal(audits.length, 1);
+});
+
 test('deleting an account removes their access but keeps their history in the audit trail', async () => {
   const superAdmin = await login(emails.SUPER_ADMIN);
   const email = `to-delete-${Date.now()}@example.test`;

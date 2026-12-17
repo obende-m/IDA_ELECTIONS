@@ -7,6 +7,7 @@ import { cn } from '../lib/cn';
 import { useAuth } from '../features/auth/AuthContext';
 import { queryClient } from '../lib/queryClient';
 import { useCurrentElection } from '../features/elections/useElection';
+import { isUnnamed } from '../features/elections/unnamed';
 import { BackToTopButton } from '../components/BackToTopButton';
 import type { UserRole } from '../features/auth/types';
 
@@ -151,7 +152,7 @@ function AdminShell() {
               <span className="eyebrow">{election.year}</span>
               <ElectionStatusBadge status={election.status} locked={election.isLocked} />
             </div>
-            <p className="mt-2 font-serif text-[1.05rem] leading-snug line-clamp-2">{election.title}</p>
+            <p className="mt-2 font-serif text-[1.05rem] leading-snug line-clamp-2">{isUnnamed(election.title) ? 'Name your election' : election.title}</p>
             <p className="mt-1 text-[0.75rem] text-secondary tabular">{formatWindow(election.startTime, election.endTime)}</p>
           </Link>
         )}

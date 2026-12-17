@@ -79,6 +79,31 @@ export async function setUserActive(userId: string, isActive: boolean, actor: Ac
 const USER_SELECT = { id: true, email: true, fullName: true, role: true, isActive: true, createdAt: true } as const;
 
 /**
+ * Changes the display name of any admin account, including your own. Only the label changes: sign-in
+ * email, role and sessions are untouched, and past audit entries keep the name used at the time.
+ */
+export async function renameUser(userId: string, fullName: string, actor: Actor, req?: import('express').Request) {
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: USER_SELECT });
+  if (!user) throw new AppError('Account not found', 404);
+  if (user.fullName === fullName) return user;
+
+  const updated = await prisma.user.update({ where: { id: userId }, data: { fullName }, select: USER_SELECT });
+
+  await writeAuditLog({
+    action: 'ADMIN_USER_RENAMED',
+    actorId: actor.id,
+    actorRole: actor.role,
+    actorName: actor.fullName,
+    targetType: 'USER',
+    targetId: userId,
+    metadata: { email: user.email, from: user.fullName, to: fullName },
+    req,
+  });
+
+  return updated;
+}
+
+/**
  * Super Admin moves an Administrator <-> Election Committee. Super Admin accounts are never touched here
  * (neither promoted to nor demoted from), so the "at least one Super Admin" invariant can't be broken by this route.
  * The role is re-read from the database on every request, so the change applies on the person's next click.
