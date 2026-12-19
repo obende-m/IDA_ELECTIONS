@@ -1,6 +1,9 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '../../lib/prisma';
 import { redactActorName } from '../../lib/audit';
+import { AppError } from '../../middleware/errorHandler';
+import { approvalOutcome, pickRules, resultsWithheld, type ApprovalOutcome, type ElectionRules } from '../../lib/electionRules';
+import type { BallotEntry } from '../voting/ballot';
 
 /**
  * Single source of truth for every election statistic — Dashboard, Live Results, and Reports all
@@ -19,8 +22,20 @@ export interface CandidateResult {
   id: string;
   name: string;
   photoUrl: string | null;
+  /** Votes received; in a Yes/No/Abstain election, the Yes votes. */
   voteCount: number;
+  /** Share of ballots cast; in a Yes/No/Abstain election, Yes as a share of the votes the pass mark is measured against. */
   pct: number;
+  /** Yes/No/Abstain elections only. */
+  approval?: ApprovalOutcome;
+}
+
+/** The Electoral Committee's own decision on who is elected, recorded after voting closed. */
+export interface PositionDeclaration {
+  electedCandidateIds: string[];
+  note: string | null;
+  declaredByName: string;
+  declaredAt: string;
 }
 
 export interface PositionResult {
@@ -33,6 +48,8 @@ export interface PositionResult {
   runnerUp: CandidateResult | null;
   /** True when the vote counts at the cut-off for the seat(s) are equal and above zero, so no single winner can be declared. Absent on snapshots certified before this field existed. */
   tied?: boolean;
+  /** Yes/No/Abstain elections only, once the committee has declared the result. */
+  declaration?: PositionDeclaration;
 }
 
 export interface TimelinePoint {
@@ -81,6 +98,10 @@ export interface ElectionAnalytics {
     startTime: string | null;
     endTime: string | null;
   };
+  /** The ballot rules this election runs under. Set by getElectionAnalytics. */
+  rules?: ElectionRules;
+  /** True while counts are withheld: every candidate figure in this payload is then zero, whatever the real total. */
+  resultsWithheld?: boolean;
   registeredVoters: number;
   ballotsCast: number;
   /** Registered voters who never cast a ballot at all (distinct from a position-level abstention). */
@@ -162,6 +183,29 @@ async function computeLiveAnalytics(electionId: string, db: DbClient = prisma): 
   const abstainedVoters = Math.max(registeredVoters - ballotsCast, 0);
 
   const positionResults: PositionResult[] = positions.map((position) => {
+    if (election.votingMethod === 'APPROVAL') {
+      return {
+        id: position.id,
+        title: position.title,
+        maxSelections: position.maxSelections,
+        abstentions: position.tally?.abstentions ?? 0,
+        candidates: position.candidates.map((c) => {
+          const approval = approvalOutcome({ yes: c.tally?.voteCount ?? 0, no: c.tally?.noCount ?? 0, abstain: c.tally?.abstainCount ?? 0 }, election);
+          return {
+            id: c.id,
+            name: c.name,
+            photoUrl: c.photoUrl,
+            voteCount: approval.yes,
+            pct: approval.counted > 0 ? round2((approval.yes / approval.counted) * 100) : 0,
+            approval,
+          };
+        }),
+        // Candidates are measured against the pass mark, not each other, and only the committee names who is elected.
+        winner: null,
+        runnerUp: null,
+        tied: false,
+      };
+    }
     const candidates: CandidateResult[] = position.candidates.map((c) => {
       const voteCount = c.tally?.voteCount ?? 0;
       return {
@@ -262,14 +306,24 @@ export async function certifyElectionResults(tx: Prisma.TransactionClient, elect
  * position's true abstention count isn't derivable from Vote rows alone (see schema.prisma comment).
  */
 export async function reconcileTallies(electionId: string): Promise<void> {
+  const { ballotSecrecy, votingMethod } = await prisma.election.findUniqueOrThrow({
+    where: { id: electionId },
+    select: { ballotSecrecy: true, votingMethod: true },
+  });
+  // The totals ARE the record of a secret election. Recomputing them from vote rows would wipe the result.
+  if (ballotSecrecy === 'SECRET') {
+    throw new AppError('A secret ballot keeps only its totals, so there are no individual votes to recount them from.', 409);
+  }
+
   await prisma.$transaction(async (tx) => {
     const candidates = await tx.candidate.findMany({ where: { electionId }, select: { id: true } });
-    const voteCounts = await tx.vote.groupBy({ by: ['candidateId'], where: { electionId }, _count: { _all: true } });
-    const candidateCountMap = new Map(voteCounts.map((v) => [v.candidateId, v._count._all]));
+    const voteCounts = await tx.vote.groupBy({ by: ['candidateId', 'choice'], where: { electionId }, _count: { _all: true } });
+    const countOf = (candidateId: string, choice: BallotEntry['choice']) =>
+      voteCounts.find((v) => v.candidateId === candidateId && v.choice === choice)?._count._all ?? 0;
     for (const candidate of candidates) {
       await tx.candidateTally.update({
         where: { candidateId: candidate.id },
-        data: { voteCount: candidateCountMap.get(candidate.id) ?? 0 },
+        data: { voteCount: countOf(candidate.id, 'YES'), noCount: countOf(candidate.id, 'NO'), abstainCount: countOf(candidate.id, 'ABSTAIN') },
       });
     }
 
@@ -288,6 +342,11 @@ export async function reconcileTallies(electionId: string): Promise<void> {
 
     const positions = await tx.position.findMany({ where: { electionId }, select: { id: true, maxSelections: true } });
     for (const position of positions) {
+      if (votingMethod === 'APPROVAL') {
+        const answered = await tx.vote.groupBy({ by: ['referenceNumber'], where: { electionId, positionId: position.id, choice: { not: 'ABSTAIN' } } });
+        await tx.positionTally.update({ where: { positionId: position.id }, data: { abstentions: Math.max(ballotsCast - answered.length, 0) } });
+        continue;
+      }
       if (position.maxSelections !== 1) continue;
       const positionVotes = await tx.vote.count({ where: { electionId, positionId: position.id } });
       await tx.positionTally.update({
@@ -320,28 +379,42 @@ export async function reconcileTallies(electionId: string): Promise<void> {
  * Called from inside castVote's existing transaction. Uses one set-based raw UPDATE per table
  * (not a per-candidate/per-position loop in app code) — looping individual updates in iteration
  * order risks a lock-ordering deadlock the moment two concurrent ballots touch an overlapping set
- * of rows in a different order (any position with maxSelections > 1 makes this possible). A single
- * statement lets Postgres acquire the row locks in its own consistent order instead.
+ * of rows in a different order (any position with maxSelections > 1 makes this possible). The
+ * election-wide tally row is taken first, so ballots queue on that one row before touching the rest.
+ *
+ * SECRET ballots rewrite every candidate and position row (adding 0 to most) and leave updatedAt
+ * alone. Otherwise the row's change time, or Postgres' own per-row transaction stamp, would show
+ * which candidates the latest voter chose.
  */
 export async function recordVoteInTallies(
   tx: Prisma.TransactionClient,
   electionId: string,
-  params: { candidateIds: string[]; abstainedPositionIds: string[]; castAt: Date }
+  params: { entries: BallotEntry[]; abstainedPositionIds: string[]; castAt: Date; secret: boolean }
 ): Promise<void> {
-  const { candidateIds, abstainedPositionIds, castAt } = params;
-
-  if (candidateIds.length > 0) {
-    await tx.$executeRaw`UPDATE candidate_tallies SET "voteCount" = "voteCount" + 1, "updatedAt" = NOW() WHERE "candidateId" IN (${Prisma.join(candidateIds)})`;
-  }
-  if (abstainedPositionIds.length > 0) {
-    await tx.$executeRaw`UPDATE position_tallies SET "abstentions" = "abstentions" + 1 WHERE "positionId" IN (${Prisma.join(abstainedPositionIds)})`;
-  }
+  const { entries, abstainedPositionIds, castAt, secret } = params;
 
   await tx.electionTally.upsert({
     where: { electionId },
     create: { electionId, ballotsCast: 1, lastVoteAt: castAt },
     update: { ballotsCast: { increment: 1 }, lastVoteAt: castAt },
   });
+
+  const idsFor = (choice: BallotEntry['choice']) => entries.filter((e) => e.choice === choice).map((e) => e.candidateId);
+  const added = Prisma.sql`
+    "voteCount" = "voteCount" + ("candidateId" = ANY(${idsFor('YES')}::text[]))::int,
+    "noCount" = "noCount" + ("candidateId" = ANY(${idsFor('NO')}::text[]))::int,
+    "abstainCount" = "abstainCount" + ("candidateId" = ANY(${idsFor('ABSTAIN')}::text[]))::int`;
+  if (secret) {
+    await tx.$executeRaw`UPDATE candidate_tallies SET ${added} WHERE "electionId" = ${electionId}`;
+    await tx.$executeRaw`UPDATE position_tallies SET "abstentions" = "abstentions" + ("positionId" = ANY(${abstainedPositionIds}::text[]))::int WHERE "electionId" = ${electionId}`;
+  } else {
+    if (entries.length > 0) {
+      await tx.$executeRaw`UPDATE candidate_tallies SET ${added}, "updatedAt" = NOW() WHERE "candidateId" = ANY(${entries.map((e) => e.candidateId)}::text[])`;
+    }
+    if (abstainedPositionIds.length > 0) {
+      await tx.$executeRaw`UPDATE position_tallies SET "abstentions" = "abstentions" + 1 WHERE "positionId" = ANY(${abstainedPositionIds}::text[])`;
+    }
+  }
 
   const hourBucket = startOfHour(castAt);
   await tx.activityBucket.upsert({
@@ -351,14 +424,55 @@ export async function recordVoteInTallies(
   });
 }
 
+/** Removes every figure that says how people voted, keeping who is standing and how many have voted. */
+export function withholdCounts(analytics: ElectionAnalytics): ElectionAnalytics {
+  return {
+    ...analytics,
+    resultsWithheld: true,
+    positions: analytics.positions.map(({ id, title, maxSelections, candidates }) => ({
+      id,
+      title,
+      maxSelections,
+      abstentions: 0,
+      candidates: candidates.map((c) => ({ id: c.id, name: c.name, photoUrl: c.photoUrl, voteCount: 0, pct: 0 })),
+      winner: null,
+      runnerUp: null,
+      tied: false,
+    })),
+  };
+}
+
 /**
- * The one read path every consumer (Dashboard, Results, Reports) goes through. Active/draft/paused
+ * The one read path every consumer (Dashboard, Results, Reports) goes through. Counts are withheld
+ * here, on the server, until the rules allow them to be seen; no role is exempt.
+ */
+export async function getElectionAnalytics(electionId: string): Promise<ElectionAnalytics> {
+  const election = await prisma.election.findUniqueOrThrow({ where: { id: electionId } });
+  const analytics = { ...(await loadAnalytics(electionId)), rules: pickRules(election) };
+  if (resultsWithheld(election)) return withholdCounts(analytics);
+  if (election.votingMethod !== 'APPROVAL') return analytics;
+
+  // Added on top of the frozen snapshot: the committee declares after the figures are certified.
+  const declarations = await prisma.resultDeclaration.findMany({ where: { electionId } });
+  return {
+    ...analytics,
+    positions: analytics.positions.map((position) => {
+      const d = declarations.find((x) => x.positionId === position.id);
+      return d
+        ? { ...position, declaration: { electedCandidateIds: d.electedCandidateIds, note: d.note, declaredByName: d.declaredByName, declaredAt: d.declaredAt.toISOString() } }
+        : position;
+    }),
+  };
+}
+
+/**
+ * Active/draft/paused
  * elections always compute live from the tally tables. Closed/archived elections read the frozen
  * certified snapshot when one exists at the current schema version; otherwise (an election closed
  * before this feature existed, or a schema version bump) they compute live once and lazily (re)certify
  * — safe because votes are immutably locked at that point, so the numbers can't have changed.
  */
-export async function getElectionAnalytics(electionId: string): Promise<ElectionAnalytics> {
+async function loadAnalytics(electionId: string): Promise<ElectionAnalytics> {
   const election = await prisma.election.findUniqueOrThrow({ where: { id: electionId } });
 
   if (election.status !== 'CLOSED' && election.status !== 'ARCHIVED') {

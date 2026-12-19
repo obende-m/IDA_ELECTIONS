@@ -1,6 +1,8 @@
 import { prisma } from '../../lib/prisma';
 import { redactActorName } from '../../lib/audit';
-import { getElectionAnalytics, type ElectionAnalytics } from '../analytics/analytics.service';
+import { getElectionAnalytics, type CandidateResult, type ElectionAnalytics, type PositionResult } from '../analytics/analytics.service';
+import { AppError } from '../../middleware/errorHandler';
+import { resultsWithheld, ruleRows, type ElectionRules } from '../../lib/electionRules';
 
 /**
  * Every report type here is a thin presentation wrapper around analytics.service.ts's
@@ -19,6 +21,38 @@ function formatDuration(startTime: string | null, endTime: string | null): strin
   const minutes = totalMinutes % 60;
   const parts = [days && `${days}d`, hours && `${hours}h`, minutes && `${minutes}m`].filter(Boolean);
   return parts.length > 0 ? parts.join(' ') : '0m';
+}
+
+/** Results reports do not exist, in any format, while counts are withheld. */
+export function assertResultsAvailable(election: Parameters<typeof resultsWithheld>[0]): void {
+  if (resultsWithheld(election)) {
+    throw new AppError('Results are withheld until voting closes. The participation and audit reports are available now.', 409);
+  }
+}
+
+/** Rows stating the ballot rules. Empty for an election run before they could be chosen. */
+export function rulesRows(rules: ElectionRules | undefined): [string, string][] {
+  return rules ? ruleRows(rules) : [];
+}
+
+/** The result column for a candidate, in the same words in every spreadsheet and CSV. */
+export function candidateResultLabel(position: PositionResult, candidate: CandidateResult): string {
+  if (candidate.approval) {
+    if (position.declaration?.electedCandidateIds.includes(candidate.id)) return 'Declared elected';
+    return candidate.approval.reachedThreshold ? 'Reached pass mark' : 'Did not reach pass mark';
+  }
+  if (candidate.voteCount === 0) return '';
+  if (candidate.id === position.winner?.id) return 'Winner';
+  return candidate.id === position.runnerUp?.id ? 'Runner-up' : '';
+}
+
+/** One line on where the committee's declaration stands. Null for elections that have none. */
+export function declarationLine(position: PositionResult): string | null {
+  if (!position.candidates.some((c) => c.approval)) return null;
+  const d = position.declaration;
+  if (!d) return 'Awaiting declaration by the Electoral Committee';
+  const names = position.candidates.filter((c) => d.electedCandidateIds.includes(c.id)).map((c) => c.name);
+  return `Declared elected: ${names.join(', ') || 'nobody'}${d.note ? ` (${d.note})` : ''}`;
 }
 
 export interface ElectionSummaryReport {
@@ -44,6 +78,7 @@ export interface PositionResultsReport {
   abstainedVoters: number;
   turnoutPct: number;
   certifiedAt: string | null;
+  rules?: ElectionRules;
 }
 
 export async function buildPositionResults(electionId: string): Promise<PositionResultsReport> {
@@ -56,6 +91,7 @@ export async function buildPositionResults(electionId: string): Promise<Position
     abstainedVoters: analytics.abstainedVoters,
     turnoutPct: analytics.turnoutPct,
     certifiedAt: analytics.certifiedAt,
+    rules: analytics.rules,
   };
 }
 

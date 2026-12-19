@@ -5,7 +5,9 @@ import { VoterShell } from '../../components/voter/VoterChrome';
 import { useVotingSession } from '../../features/voting/VotingSessionContext';
 import { cn } from '../../lib/cn';
 import { VotingLinkRequiredNotice } from './VotingLinkRequiredNotice';
-import type { BallotCandidate } from '../../features/voting/types';
+import { ApprovalOption } from '../../features/voting/ApprovalOption';
+import { SecrecyNote } from '../../features/voting/SecrecyNote';
+import type { BallotCandidate, BallotResponses } from '../../features/voting/types';
 
 function initials(name: string) {
   return name
@@ -96,16 +98,19 @@ function CandidateOption({
 export function SelectCandidatePage() {
   const { positionId } = useParams<{ positionId: string }>();
   const navigate = useNavigate();
-  const { session, ballot, selections, setSelection } = useVotingSession();
+  const { session, ballot, selections, responses, setSelection, setResponses } = useVotingSession();
   const headingRef = useRef<HTMLHeadingElement>(null);
 
   const positionIndex = ballot?.positions.findIndex((p) => p.id === positionId) ?? -1;
   const position = positionIndex >= 0 ? ballot!.positions[positionIndex] : undefined;
   const [current, setCurrent] = useState<string[]>(() => (positionId ? selections[positionId] ?? [] : []));
 
+  const [answers, setAnswers] = useState<BallotResponses[string]>(() => (positionId ? responses[positionId] ?? {} : {}));
+
   useEffect(() => {
     setCurrent(positionId ? selections[positionId] ?? [] : []);
-  }, [positionId, selections]);
+    setAnswers(positionId ? responses[positionId] ?? {} : {});
+  }, [positionId, selections, responses]);
 
   // Each contest is a new screen: reset scroll and move focus to its heading for screen-reader users.
   useEffect(() => {
@@ -126,6 +131,8 @@ export function SelectCandidatePage() {
     );
   }
 
+  const approval = ballot.election.votingMethod === 'APPROVAL';
+  const unanswered = position.candidates.filter((c) => !answers[c.id]).length;
   const total = ballot.positions.length;
   const multi = position.maxSelections > 1;
   const atLimit = multi && current.length >= position.maxSelections;
@@ -138,7 +145,8 @@ export function SelectCandidatePage() {
   };
 
   const go = (index: number) => {
-    setSelection(position.id, current);
+    if (approval) setResponses(position.id, answers);
+    else setSelection(position.id, current);
     if (index < 0) return navigate('/vote/verify');
     if (index >= total) return navigate('/vote/review');
     navigate(`/vote/select/${ballot.positions[index].id}`);
@@ -167,7 +175,9 @@ export function SelectCandidatePage() {
 
         <p className="mt-5 inline-flex items-center gap-2 rounded-full bg-surface-container-low border border-outline-variant px-3 py-1.5 text-[0.8125rem] text-on-surface-variant" aria-live="polite">
           <Icon name="info" size={14} />
-          {multi ? (
+          {approval ? (
+            `Answer for each candidate separately · ${position.maxSelections === 1 ? '1 seat' : `${position.maxSelections} seats`}`
+          ) : multi ? (
             <>
               Choose up to <strong className="font-semibold">{position.maxSelections}</strong> · {current.length} selected
             </>
@@ -175,12 +185,19 @@ export function SelectCandidatePage() {
             'Choose one candidate, or leave blank to abstain'
           )}
         </p>
+        {positionIndex === 0 && <SecrecyNote election={ballot.election} />}
 
         <fieldset className="mt-6">
           <legend className="sr-only">
-            {position.title}: {multi ? `choose up to ${position.maxSelections}` : 'choose one'}
+            {position.title}: {approval ? 'answer Yes, No or Abstain for each candidate' : multi ? `choose up to ${position.maxSelections}` : 'choose one'}
           </legend>
-          {position.candidates.length > 0 ? (
+          {approval && position.candidates.length > 0 ? (
+            <ul className="space-y-3 stagger">
+              {position.candidates.map((c, i) => (
+                <ApprovalOption key={c.id} index={i} candidate={c} initials={initials(c.name)} value={answers[c.id]} onChange={(v) => setAnswers({ ...answers, [c.id]: v })} />
+              ))}
+            </ul>
+          ) : position.candidates.length > 0 ? (
             <ul className="space-y-3 stagger">
               {position.candidates.map((c, i) => (
                   <CandidateOption
@@ -200,7 +217,7 @@ export function SelectCandidatePage() {
           )}
         </fieldset>
 
-        {current.length > 0 && (
+        {!approval && current.length > 0 && (
           <button
             type="button"
             onClick={() => setCurrent([])}
@@ -215,7 +232,13 @@ export function SelectCandidatePage() {
       <div className="fixed bottom-0 inset-x-0 z-40 bg-background/95 backdrop-blur-md border-t border-outline-variant safe-bottom">
         <div className="max-w-2xl mx-auto px-5 sm:px-8 pt-3 sm:pb-3">
           <p className="mb-2.5 text-[0.8125rem] text-secondary truncate" aria-live="polite">
-            {chosenNames.length ? (
+            {approval ? (
+              unanswered === 0 ? (
+                'You have answered for every candidate.'
+              ) : (
+                `${unanswered} not answered: ${unanswered === 1 ? 'counts' : 'they count'} as Abstain.`
+              )
+            ) : chosenNames.length ? (
               <>
                 Your choice: <span className="text-on-background font-medium">{chosenNames.join(', ')}</span>
               </>

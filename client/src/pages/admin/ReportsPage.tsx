@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Icon, PageHeader, useToast } from '../../components/ui';
 import { reportsApi, type ReportFormat, type ReportType } from '../../features/reports/reportsApi';
 import { useCurrentElection } from '../../features/elections/useElection';
+import { areResultsWithheld } from '../../features/elections/rules';
 import { cn } from '../../lib/cn';
 
 const REPORTS: { type: ReportType; title: string; description: string; icon: string }[] = [
@@ -22,6 +23,8 @@ export function ReportsPage() {
   const { toast } = useToast();
   const election = useCurrentElection().data?.election;
   const [downloading, setDownloading] = useState<string | null>(null);
+  const withheld = Boolean(election && areResultsWithheld(election));
+  const isBlocked = (type: ReportType) => withheld && (type === 'summary' || type === 'positions');
 
   const download = async (type: ReportType, format: ReportFormat) => {
     const key = `${type}-${format}`;
@@ -48,6 +51,7 @@ export function ReportsPage() {
             <div className="min-w-0">
               <h2 className="font-serif text-[1.625rem] leading-tight">{r.title}</h2>
               <p className="mt-1 text-body-md text-secondary max-w-xl">{r.description}</p>
+              {isBlocked(r.type) && <p className="mt-1 text-[0.875rem] text-warning">Available when voting closes. Results are hidden until then.</p>}
             </div>
             <div className="flex flex-wrap gap-2" role="group" aria-label={`Download ${r.title}`}>
               {FORMATS.map(({ format, label, hint }) => {
@@ -56,7 +60,7 @@ export function ReportsPage() {
                   <button
                     key={format}
                     type="button"
-                    disabled={!!downloading}
+                    disabled={!!downloading || isBlocked(r.type)}
                     onClick={() => download(r.type, format)}
                     aria-label={`Download ${r.title} as ${label}`}
                     className={cn(

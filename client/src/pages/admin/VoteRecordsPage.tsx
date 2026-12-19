@@ -5,6 +5,9 @@ import { useVoteRecords } from '../../features/voteRecords/useVoteRecords';
 import { ReceiptChecker } from '../../features/voteRecords/ReceiptChecker';
 import { useAuth } from '../../features/auth/AuthContext';
 import { useDebounced } from '../../lib/useDebounced';
+import { useCurrentElection } from '../../features/elections/useElection';
+import { areResultsWithheld } from '../../features/elections/rules';
+import { CHOICE_LABEL } from '../../features/voting/ApprovalOption';
 import type { VoteRecord } from '../../features/voteRecords/types';
 
 const PAGE_SIZE = 25;
@@ -18,9 +21,26 @@ export function VoteRecordsPage() {
   const [page, setPage] = useState(1);
   useEffect(() => setPage(1), [debounced]);
   const isAuthorized = Boolean(user && AUTHORIZED.includes(user.role));
-  const { data, isLoading, isError, error, refetch } = useVoteRecords({ search: debounced || undefined, page, pageSize: PAGE_SIZE }, { enabled: isAuthorized });
+  const election = useCurrentElection().data?.election;
+  const secret = election?.ballotSecrecy === 'SECRET';
+  const recordsAvailable = Boolean(election && !secret && !areResultsWithheld(election));
+  const { data, isLoading, isError, error, refetch } = useVoteRecords({ search: debounced || undefined, page, pageSize: PAGE_SIZE }, { enabled: isAuthorized && recordsAvailable });
 
   if (!isAuthorized) return <RestrictedNotice>Individual vote records are only visible to Election Committee and Super Admin accounts.</RestrictedNotice>;
+
+  if (election && !recordsAvailable) {
+    return (
+      <>
+        <PageHeader kicker="Restricted · Committee only" title="Vote records" description={secret ? 'This election is a secret ballot.' : 'Individual votes can be viewed once voting has closed.'} />
+        <SensitiveNote icon="visibility_off">
+          {secret
+            ? 'How each member voted is never recorded, so it cannot be shown to anyone. You can still check a receipt, which confirms that a member voted.'
+            : 'Results are hidden until voting closes, and individual votes with them. You can still check that a receipt is genuine.'}
+        </SensitiveNote>
+        <ReceiptChecker />
+      </>
+    );
+  }
 
   const columns: DataTableColumn<VoteRecord>[] = [
     {
@@ -35,7 +55,7 @@ export function VoteRecordsPage() {
       ),
     },
     { key: 'position', header: 'Contest', sortValue: (r) => r.position, render: (r) => <Badge variant="outline">{r.position}</Badge> },
-    { key: 'candidate', header: 'Choice', sortValue: (r) => r.candidate, render: (r) => r.candidate },
+    { key: 'candidate', header: 'Choice', sortValue: (r) => r.candidate, render: (r) => (election?.votingMethod === 'APPROVAL' ? `${r.candidate}: ${CHOICE_LABEL[r.choice ?? 'YES']}` : r.candidate) },
     { key: 'castAt', header: 'Cast', hideOnMobile: true, sortValue: (r) => r.castAt, render: (r) => <span className="text-secondary tabular">{new Date(r.castAt).toLocaleString()}</span> },
     { key: 'reference', header: 'Reference', hideOnMobile: true, render: (r) => <span className="font-mono text-[0.75rem]">{r.referenceNumber}</span> },
   ];

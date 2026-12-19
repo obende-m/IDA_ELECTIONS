@@ -1,9 +1,9 @@
 import { apiRequest } from '../../lib/apiClient';
-import type { Election, ElectionFormValues } from './types';
+import type { Election, ElectionFormValues, ElectionRules } from './types';
 
 export const electionsApi = {
   getCurrent: () => apiRequest<{ election: Election }>('/elections/current'),
-  update: (data: Partial<ElectionFormValues>) =>
+  update: (data: Partial<ElectionFormValues & ElectionRules>) =>
     apiRequest<{ election: Election }>('/elections/current', { method: 'PATCH', body: data }),
   open: () => apiRequest<{ election: Election }>('/elections/current/open', { method: 'POST' }),
   pause: () => apiRequest<{ election: Election }>('/elections/current/pause', { method: 'POST' }),

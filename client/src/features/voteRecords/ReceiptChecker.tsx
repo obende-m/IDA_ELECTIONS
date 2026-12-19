@@ -14,8 +14,8 @@ function linkLabel(link: ReceiptLink): { text: string; variant: 'success' | 'err
 }
 
 interface Props {
-  /** Filters the vote records table to this ballot, showing its choices (that view is audit-logged too). */
-  onShowChoices: (referenceNumber: string) => void;
+  /** Filters the vote records table to this ballot, showing its choices (that view is audit-logged too). Left out when there is no table. */
+  onShowChoices?: (referenceNumber: string) => void;
 }
 
 /**
@@ -104,8 +104,9 @@ export function ReceiptChecker({ onShowChoices }: Props) {
                 <div>
                   <dt className="eyebrow">Contests</dt>
                   <dd className="mt-1">
-                    Voted in {result.contestsVoted}
-                    {result.contestsAbstained ? `, abstained in ${result.contestsAbstained}` : ''}
+                    {result.secret
+                      ? 'Not recorded (secret ballot)'
+                      : `Voted in ${result.contestsVoted}${result.contestsAbstained ? `, abstained in ${result.contestsAbstained}` : ''}`}
                   </dd>
                 </div>
               </dl>
@@ -136,7 +137,7 @@ export function ReceiptChecker({ onShowChoices }: Props) {
                 </p>
               </div>
 
-              {result.election?.isCurrent && (
+              {result.election?.isCurrent && onShowChoices && (
                 <div>
                   <Button variant="secondary" leftIcon="visibility" onClick={() => onShowChoices(result.referenceNumber)}>
                     Show this ballot’s choices

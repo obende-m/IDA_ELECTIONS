@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { electionsApi } from './electionsApi';
-import type { ElectionFormValues } from './types';
+import type { ElectionFormValues, ElectionRules } from './types';
 
 const ELECTION_KEY = 'current-election';
 
@@ -15,7 +15,7 @@ function useInvalidateElection() {
 
 export function useUpdateElection() {
   const invalidate = useInvalidateElection();
-  return useMutation({ mutationFn: (data: Partial<ElectionFormValues>) => electionsApi.update(data), onSuccess: invalidate });
+  return useMutation({ mutationFn: (data: Partial<ElectionFormValues & ElectionRules>) => electionsApi.update(data), onSuccess: invalidate });
 }
 
 export function useOpenElection() {

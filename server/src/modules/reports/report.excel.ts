@@ -1,5 +1,5 @@
 import ExcelJS from 'exceljs';
-import { linkStatRows, type ElectionSummaryReport, type PositionResultsReport, type ParticipationReport, type AuditReport } from './report.service';
+import { candidateResultLabel, declarationLine, linkStatRows, rulesRows, type ElectionSummaryReport, type PositionResultsReport, type ParticipationReport, type AuditReport } from './report.service';
 import { PLATFORM_NAME } from '../../lib/brand';
 
 const HEADER_FILL: ExcelJS.Fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1C1B1B' } };
@@ -31,6 +31,10 @@ function addStatsSheet(workbook: ExcelJS.Workbook, name: string, stats: [string,
 
 function addPositionSheet(workbook: ExcelJS.Workbook, position: PositionResultsReport['positions'][number]) {
   const sheet = workbook.addWorksheet(position.title.slice(0, 31));
+  if (position.candidates.some((c) => c.approval)) {
+    addApprovalRows(sheet, position);
+    return;
+  }
   sheet.columns = [
     { header: 'Candidate', key: 'name', width: 32 },
     { header: 'Votes', key: 'voteCount', width: 12 },
@@ -43,11 +47,41 @@ function addPositionSheet(workbook: ExcelJS.Workbook, position: PositionResultsR
       name: candidate.name,
       voteCount: candidate.voteCount,
       pct: `${candidate.pct}%`,
-      result: candidate.id === position.winner?.id && candidate.voteCount > 0 ? 'Winner' : candidate.id === position.runnerUp?.id && candidate.voteCount > 0 ? 'Runner-up' : '',
+      result: candidateResultLabel(position, candidate),
     });
   }
   sheet.addRow({});
   sheet.addRow({ name: 'Abstentions', voteCount: position.abstentions });
+}
+
+/** Yes / No / Abstain breakdown, with the committee's declaration underneath. */
+function addApprovalRows(sheet: ExcelJS.Worksheet, position: PositionResultsReport['positions'][number]) {
+  sheet.columns = [
+    { header: 'Candidate', key: 'name', width: 32 },
+    { header: 'Yes', key: 'yes', width: 10 },
+    { header: 'No', key: 'no', width: 10 },
+    { header: 'Abstain', key: 'abstain', width: 10 },
+    { header: 'Votes counted', key: 'counted', width: 15 },
+    { header: 'Yes votes needed', key: 'required', width: 18 },
+    { header: 'Yes %', key: 'pct', width: 10 },
+    { header: 'Result', key: 'result', width: 24 },
+  ];
+  styleHeaderRow(sheet.getRow(1));
+  for (const c of position.candidates) {
+    sheet.addRow({
+      name: c.name,
+      yes: c.approval?.yes ?? 0,
+      no: c.approval?.no ?? 0,
+      abstain: c.approval?.abstain ?? 0,
+      counted: c.approval?.counted ?? 0,
+      required: c.approval?.required ?? '',
+      pct: `${c.pct}%`,
+      result: candidateResultLabel(position, c),
+    });
+  }
+  sheet.addRow({});
+  sheet.addRow({ name: 'Seats', yes: position.maxSelections });
+  sheet.addRow({ name: declarationLine(position) });
 }
 
 export async function renderElectionSummaryExcel(report: ElectionSummaryReport): Promise<Buffer> {
@@ -55,6 +89,7 @@ export async function renderElectionSummaryExcel(report: ElectionSummaryReport):
   addStatsSheet(workbook, 'Summary', [
     ['Election', report.analytics.election.title],
     ['Status', report.analytics.election.status],
+    ...rulesRows(report.analytics.rules),
     ['Duration', report.durationLabel],
     ['Registered Voters', report.analytics.registeredVoters],
     ['Ballots Cast', report.analytics.ballotsCast],

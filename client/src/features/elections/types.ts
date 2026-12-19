@@ -1,6 +1,19 @@
 export type ElectionStatus = 'DRAFT' | 'ACTIVE' | 'PAUSED' | 'CLOSED' | 'ARCHIVED';
 
-export interface Election {
+/** Chosen in Election settings while the election is a draft, then fixed. */
+export interface ElectionRules {
+  ballotSecrecy: 'OPEN' | 'SECRET';
+  votingMethod: 'CHOOSE' | 'APPROVAL';
+  thresholdNumerator: number;
+  thresholdDenominator: number;
+  thresholdComparison: 'AT_LEAST' | 'MORE_THAN';
+  abstentionRule: 'EXCLUDED' | 'INCLUDED';
+  hideResultsUntilClose: boolean;
+  /** Open ballots only: tell voters on their ballot that officials can look up their vote. */
+  showOpenBallotNote: boolean;
+}
+
+export interface Election extends ElectionRules {
   id: string;
   title: string;
   year: number;

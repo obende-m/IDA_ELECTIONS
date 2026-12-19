@@ -1,9 +1,22 @@
+import type { ElectionRules } from '../elections/types';
+
+/** One candidate's count in a Yes/No/Abstain election. Calculated by the server. */
+export interface ApprovalOutcome {
+  yes: number;
+  no: number;
+  abstain: number;
+  counted: number;
+  required: number | null;
+  reachedThreshold: boolean;
+}
+
 export interface CandidateResult {
   id: string;
   name: string;
   photoUrl: string | null;
   voteCount: number;
   pct: number;
+  approval?: ApprovalOutcome;
 }
 
 export interface PositionResult {
@@ -16,6 +29,8 @@ export interface PositionResult {
   runnerUp: CandidateResult | null;
   /** True when two or more candidates are level at the winning position; `winner` should not be shown as a single winner. */
   tied?: boolean;
+  /** The Electoral Committee's decision in a Yes/No/Abstain election. */
+  declaration?: { electedCandidateIds: string[]; note: string | null; declaredByName: string; declaredAt: string };
 }
 
 export interface TimelinePoint {
@@ -54,6 +69,9 @@ export interface ElectionAnalytics {
     startTime: string | null;
     endTime: string | null;
   };
+  rules?: ElectionRules;
+  /** Counts are hidden from everyone until voting closes; every candidate figure below is then zero. */
+  resultsWithheld?: boolean;
   registeredVoters: number;
   ballotsCast: number;
   abstainedVoters: number;
