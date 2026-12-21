@@ -32,13 +32,19 @@ export interface BallotPosition {
   candidates: BallotCandidate[];
 }
 
+export type VoteChoice = 'YES' | 'NO' | 'ABSTAIN';
+
 export interface Ballot {
-  election: { id: string; title: string; year: number };
+  /** The optional fields are missing on ballots opened before they existed. */
+  election: { id: string; title: string; year: number; votingMethod?: 'CHOOSE' | 'APPROVAL'; ballotSecrecy?: 'OPEN' | 'SECRET'; showOpenBallotNote?: boolean };
   positions: BallotPosition[];
 }
 
 /** positionId -> selected candidateIds (empty array means the voter abstained on that position) */
 export type BallotSelections = Record<string, string[]>;
+
+/** Yes/No/Abstain elections: positionId -> candidateId -> answer. A missing answer counts as Abstain. */
+export type BallotResponses = Record<string, Record<string, VoteChoice>>;
 
 export interface CastVoteResult {
   referenceNumber: string;

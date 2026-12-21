@@ -5,6 +5,8 @@ import { generateVoteReferenceNumber } from '../../lib/voteReference';
 import { getValidToken, lockVoterRow } from '../voters/voter.service';
 import { applyScheduledTransition } from '../../lib/election';
 import { recordVoteInTallies } from '../analytics/analytics.service';
+import { resultsWithheld } from '../../lib/electionRules';
+import { resolveBallot } from './ballot';
 import type { CastVoteInput, VoteRecordsQuery } from './voting.validation';
 import type { Actor } from '../../lib/actor';
 
@@ -47,7 +49,14 @@ export async function getBallot(rawToken: string, req?: import('express').Reques
   });
 
   return {
-    election: { id: election.id, title: election.title, year: election.year },
+    election: {
+      id: election.id,
+      title: election.title,
+      year: election.year,
+      votingMethod: election.votingMethod,
+      ballotSecrecy: election.ballotSecrecy,
+      showOpenBallotNote: election.showOpenBallotNote,
+    },
     positions,
   };
 }
@@ -57,6 +66,10 @@ export async function getBallot(rawToken: string, req?: import('express').Reques
  * can never both succeed — one of them will always find zero rows matched and abort), records the
  * ballot, and updates the voter's status. This is the one moment a vote and its token invalidation
  * happen together or not at all.
+ *
+ * OPEN elections store each choice against the voter. SECRET elections store no choice anywhere: the
+ * ballot is added to the totals and then forgotten. Rows without a name would not be enough, because
+ * Postgres stamps everything written in one transaction, so they could be matched to the voting link.
  */
 export async function castVote(rawToken: string, input: CastVoteInput, req?: import('express').Request): Promise<{ referenceNumber: string }> {
   const token = await getValidToken(rawToken, req);
@@ -78,50 +91,14 @@ export async function castVote(rawToken: string, input: CastVoteInput, req?: imp
     where: { electionId: token.electionId },
     include: { candidates: { select: { id: true } } },
   });
-  const positionMap = new Map(positions.map((p) => [p.id, p]));
-
-  // The same position may appear only once: otherwise a voter could split a 1-seat position across
-  // two entries and exceed maxSelections.
-  const seenPositionIds = new Set<string>();
-  for (const selection of input.selections) {
-    if (seenPositionIds.has(selection.positionId)) {
-      throw new AppError('Each position may only appear once in a ballot.', 400);
-    }
-    seenPositionIds.add(selection.positionId);
-
-    const position = positionMap.get(selection.positionId);
-    if (!position) throw new AppError('One of the selected positions is invalid.', 400);
-
-    const uniqueCandidateIds = new Set(selection.candidateIds);
-    if (uniqueCandidateIds.size !== selection.candidateIds.length) {
-      throw new AppError(`Duplicate candidate selection for ${position.title}.`, 400);
-    }
-    if (selection.candidateIds.length > position.maxSelections) {
-      throw new AppError(`You may select at most ${position.maxSelections} candidate(s) for ${position.title}.`, 400);
-    }
-
-    const validCandidateIds = new Set(position.candidates.map((c) => c.id));
-    for (const candidateId of selection.candidateIds) {
-      if (!validCandidateIds.has(candidateId)) {
-        throw new AppError(`One of the selected candidates for ${position.title} is invalid.`, 400);
-      }
-    }
-  }
+  const secret = election.ballotSecrecy === 'SECRET';
+  const { entries, abstainedPositionIds, positionsVoted } = resolveBallot(election.votingMethod, positions, input.selections);
 
   const castAt = new Date();
   const referenceNumber = generateVoteReferenceNumber();
-  const voteRows = input.selections.flatMap((selection) =>
-    selection.candidateIds.map((candidateId) => ({
-      electionId: token.electionId,
-      positionId: selection.positionId,
-      candidateId,
-      voterId: token.voterId,
-      referenceNumber,
-      castAt,
-    }))
-  );
-  const candidateIds = voteRows.map((row) => row.candidateId);
-  const abstainedPositionIds = input.selections.filter((s) => s.candidateIds.length === 0).map((s) => s.positionId);
+  const voteRows = secret
+    ? []
+    : entries.map((entry) => ({ ...entry, electionId: token.electionId, voterId: token.voterId, referenceNumber, castAt }));
 
   await prisma.$transaction(async (tx) => {
     // Share-lock the election row for the duration of this ballot. closeElection/lockElection take an
@@ -150,7 +127,7 @@ export async function castVote(rawToken: string, input: CastVoteInput, req?: imp
 
     const claimed = await tx.votingToken.updateMany({
       where: { id: token.id, status: 'ISSUED' },
-      data: { status: 'CONSUMED', consumedAt: castAt },
+      data: { status: 'CONSUMED', consumedAt: castAt, receiptReference: referenceNumber },
     });
     if (claimed.count === 0) {
       throw new AppError('This voting link has already been used.', 410);
@@ -167,7 +144,7 @@ export async function castVote(rawToken: string, input: CastVoteInput, req?: imp
 
     await tx.voter.update({ where: { id: token.voterId }, data: { votingStatus: 'VOTED' } });
 
-    await recordVoteInTallies(tx, token.electionId, { candidateIds, abstainedPositionIds, castAt });
+    await recordVoteInTallies(tx, token.electionId, { entries, abstainedPositionIds, castAt, secret });
     // maxWait: when many voters submit at once, wait in the connection queue rather than failing with
     // "Unable to start a transaction in the given time" (Prisma's default is only 2 s). A failed start
     // consumes nothing - the token stays valid - but waiting is a far better voter experience.
@@ -181,7 +158,8 @@ export async function castVote(rawToken: string, input: CastVoteInput, req?: imp
     targetType: 'VOTING_TOKEN',
     targetId: token.id,
     electionId: token.electionId,
-    metadata: { referenceNumber, positionsVoted: input.selections.filter((s) => s.candidateIds.length > 0).length },
+    // Even "voted in 2 of 3 positions" says something about a secret ballot, so it is left out.
+    metadata: { referenceNumber, ...(secret ? {} : { positionsVoted }) },
     req,
   });
 
@@ -194,6 +172,14 @@ export async function castVote(rawToken: string, input: CastVoteInput, req?: imp
 // ---------------------------------------------------------------------------
 
 export async function listVoteRecords(electionId: string, query: VoteRecordsQuery) {
+  const election = await prisma.election.findUniqueOrThrow({ where: { id: electionId } });
+  if (election.ballotSecrecy === 'SECRET') {
+    throw new AppError('This election is a secret ballot. No record of how anyone voted exists.', 409);
+  }
+  if (resultsWithheld(election)) {
+    throw new AppError('Individual votes can be viewed once voting has closed, because results are withheld until then.', 409);
+  }
+
   const reference = query.search ? normalizeReference(query.search) : '';
   const where = {
     electionId,
@@ -231,6 +217,7 @@ export async function listVoteRecords(electionId: string, query: VoteRecordsQuer
       membershipNumber: v.voter.membershipNumber,
       position: v.position.title,
       candidate: v.candidate.name,
+      choice: v.choice,
       castAt: v.castAt,
       referenceNumber: v.referenceNumber,
     })),
@@ -258,6 +245,8 @@ export interface ReceiptCheck {
   election?: { id: string; title: string; year: number; isCurrent: boolean };
   voter?: { fullName: string; membershipNumber: string };
   castAt?: Date;
+  /** Secret ballot: the receipt proves this voter voted, and nothing else is known. */
+  secret?: boolean;
   contestsVoted?: number;
   contestsAbstained?: number;
   /** Every voting link this voter was given in that election, oldest first. */
@@ -274,21 +263,24 @@ export interface ReceiptCheck {
 /**
  * "Is this receipt genuine?" for the committee settling a dispute. Says whether a ballot with this
  * reference exists, whose it is, when it was cast and the voter's link history, but never the choices:
- * those stay on the Vote Records screen. Every check is audit-logged, found or not.
+ * those stay on the Vote Records screen (and in a secret election exist nowhere). Every check is
+ * audit-logged, found or not.
  */
 export async function verifyReceipt(currentElectionId: string, rawReference: string, actor: Actor, req?: import('express').Request): Promise<ReceiptCheck> {
   const referenceNumber = normalizeReference(rawReference);
-  const votes = await prisma.vote.findMany({
-    where: { referenceNumber },
-    select: { electionId: true, voterId: true, positionId: true, castAt: true },
-  });
+  const [usedLink, votes] = await Promise.all([
+    prisma.votingToken.findUnique({ where: { receiptReference: referenceNumber }, select: { electionId: true, voterId: true, consumedAt: true } }),
+    // Ballots cast before receipts were kept on the link are found through their votes.
+    prisma.vote.findMany({ where: { referenceNumber }, select: { electionId: true, voterId: true, positionId: true, castAt: true, choice: true } }),
+  ]);
 
   let result: ReceiptCheck = { found: false, referenceNumber };
-  if (votes.length > 0) {
-    const { electionId, voterId } = votes[0];
-    const castAt = votes.reduce((min, v) => (v.castAt < min ? v.castAt : min), votes[0].castAt);
-    const [election, voter, positionCount, tokens] = await Promise.all([
-      prisma.election.findUniqueOrThrow({ where: { id: electionId }, select: { id: true, title: true, year: true } }),
+  const ballot = usedLink ?? votes[0];
+  if (ballot) {
+    const { electionId, voterId } = ballot;
+    const castAt = usedLink?.consumedAt ?? votes[0]?.castAt;
+    const [{ ballotSecrecy, ...election }, voter, positionCount, tokens] = await Promise.all([
+      prisma.election.findUniqueOrThrow({ where: { id: electionId }, select: { id: true, title: true, year: true, ballotSecrecy: true } }),
       prisma.voter.findUniqueOrThrow({ where: { id: voterId }, select: { fullName: true, membershipNumber: true } }),
       prisma.position.count({ where: { electionId } }),
       prisma.votingToken.findMany({
@@ -297,15 +289,16 @@ export async function verifyReceipt(currentElectionId: string, rawReference: str
         select: { status: true, issuedAt: true, firstAccessedAt: true, consumedAt: true, revokedAt: true },
       }),
     ]);
-    const contestsVoted = new Set(votes.map((v) => v.positionId)).size;
+    const secret = ballotSecrecy === 'SECRET';
+    const contestsVoted = new Set(votes.filter((v) => v.choice !== 'ABSTAIN').map((v) => v.positionId)).size;
     result = {
       found: true,
       referenceNumber,
       election: { ...election, isCurrent: election.id === currentElectionId },
       voter,
       castAt,
-      contestsVoted,
-      contestsAbstained: Math.max(0, positionCount - contestsVoted),
+      secret,
+      ...(secret ? {} : { contestsVoted, contestsAbstained: Math.max(0, positionCount - contestsVoted) }),
       linkHistory: tokens.map((t) => ({
         status: t.status,
         issuedAt: t.issuedAt,

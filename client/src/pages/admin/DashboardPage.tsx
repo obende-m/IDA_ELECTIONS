@@ -144,9 +144,9 @@ export function DashboardPage() {
 
       {election && canManage && isUnnamed(election.title) && (
         <div role="note" className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-outline-variant bg-surface-container-low px-4 py-3">
-          <p className="text-[0.875rem] text-on-surface-variant">This election has no name yet. Add it before inviting voters, as it appears on their ballot, cards and results.</p>
+          <p className="text-[0.875rem] text-on-surface-variant">This election has no name yet. Add it and choose the ballot rules before inviting voters.</p>
           <Link to="/admin/settings" className="shrink-0 inline-flex items-center gap-1.5 text-[0.875rem] font-medium text-primary hover:underline underline-offset-4">
-            Name your election <Icon name="arrow_forward" size={14} />
+            Set up your election <Icon name="arrow_forward" size={14} />
           </Link>
         </div>
       )}

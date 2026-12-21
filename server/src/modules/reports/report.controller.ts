@@ -30,13 +30,14 @@ function sendCsv(res: Response, filename: string, electionTitle: string, csv: st
 }
 
 function positionResultsCsv(positions: reportService.PositionResultsReport['positions']): string {
+  if (positions.some((p) => p.candidates.some((c) => c.approval))) return approvalResultsCsv(positions);
   const rows = positions.flatMap((position) =>
     position.candidates.map((candidate) => ({
       position: position.title,
       candidate: candidate.name,
       votes: candidate.voteCount,
       pct: `${candidate.pct}%`,
-      result: candidate.id === position.winner?.id && candidate.voteCount > 0 ? 'Winner' : candidate.id === position.runnerUp?.id && candidate.voteCount > 0 ? 'Runner-up' : '',
+      result: reportService.candidateResultLabel(position, candidate),
     }))
   );
   return toCsv(rows, [
@@ -45,6 +46,37 @@ function positionResultsCsv(positions: reportService.PositionResultsReport['posi
     { key: 'votes', header: 'Votes' },
     { key: 'pct', header: 'Percentage' },
     { key: 'result', header: 'Result' },
+  ]);
+}
+
+function approvalResultsCsv(positions: reportService.PositionResultsReport['positions']): string {
+  const rows = positions.flatMap((position) =>
+    position.candidates.map((c) => ({
+      position: position.title,
+      seats: position.maxSelections,
+      candidate: c.name,
+      yes: c.approval?.yes ?? 0,
+      no: c.approval?.no ?? 0,
+      abstain: c.approval?.abstain ?? 0,
+      counted: c.approval?.counted ?? 0,
+      required: c.approval?.required ?? '',
+      pct: `${c.pct}%`,
+      result: reportService.candidateResultLabel(position, c),
+      declaration: reportService.declarationLine(position) ?? '',
+    }))
+  );
+  return toCsv(rows, [
+    { key: 'position', header: 'Position' },
+    { key: 'seats', header: 'Seats' },
+    { key: 'candidate', header: 'Candidate' },
+    { key: 'yes', header: 'Yes' },
+    { key: 'no', header: 'No' },
+    { key: 'abstain', header: 'Abstain' },
+    { key: 'counted', header: 'Votes counted' },
+    { key: 'required', header: 'Yes votes needed' },
+    { key: 'pct', header: 'Yes %' },
+    { key: 'result', header: 'Result' },
+    { key: 'declaration', header: 'Committee declaration' },
   ]);
 }
 
@@ -59,6 +91,7 @@ export async function download(req: Request, res: Response) {
   }
 
   const election = await getCurrentElection();
+  if (type === 'summary' || type === 'positions') reportService.assertResultsAvailable(election);
   const actor = actorFromRequest(req);
 
   await writeAuditLog({
@@ -80,6 +113,7 @@ export async function download(req: Request, res: Response) {
         const { analytics } = report;
         const details: [string, string][] = [
           ['Election status', analytics.election.status.charAt(0) + analytics.election.status.slice(1).toLowerCase()],
+          ...reportService.rulesRows(analytics.rules).filter(([label]) => label !== 'Pass mark'),
           ['Voting lasted', report.durationLabel],
           ['Did not vote', analytics.abstainedVoters.toLocaleString('en-NG')],
           ...(analytics.links ? ([['Voting links used', `${analytics.links.used.toLocaleString('en-NG')} of ${analytics.links.generated.toLocaleString('en-NG')}`]] as [string, string][]) : []),
@@ -90,6 +124,7 @@ export async function download(req: Request, res: Response) {
       const stats = toCsv(
         [
           { metric: 'Status', value: report.analytics.election.status },
+          ...reportService.rulesRows(report.analytics.rules).map(([metric, value]) => ({ metric, value })),
           { metric: 'Duration', value: report.durationLabel },
           { metric: 'Registered Voters', value: report.analytics.registeredVoters },
           { metric: 'Ballots Cast', value: report.analytics.ballotsCast },

@@ -5,6 +5,8 @@ import { z } from 'zod';
 import { Button, Card, CardHeader, CardTitle, ElectionStatusBadge, ErrorState, Field, Icon, PageHeader, PageSkeleton, useConfirm, useToast } from '../../components/ui';
 import { useCurrentElection, useUpdateElection, useOpenElection, usePauseElection, useResumeElection, useCloseElection, useArchiveElection } from '../../features/elections/useElection';
 import { isUnnamed } from '../../features/elections/unnamed';
+import { BallotRulesCard } from '../../features/elections/BallotRulesCard';
+import { describePassMark } from '../../features/elections/rules';
 import { LockBanner } from '../../features/elections/LockBanner';
 import { useAuth } from '../../features/auth/AuthContext';
 import { canArchiveElection, canManageElection } from '../../features/auth/permissions';
@@ -112,6 +114,9 @@ export function SettingsPage() {
   const isLocked = election.isLocked;
   const fieldsDisabled = isLocked || !canManage;
   const stage = stageIndex(election.status);
+  const rulesLine = `${election.ballotSecrecy === 'SECRET' ? 'Secret ballot' : 'Open ballot'}; ${
+    election.votingMethod === 'APPROVAL' ? `Yes, No or Abstain on each candidate, who needs ${describePassMark(election)}` : 'members choose candidates'
+  }.`;
   const closeConfirm = {
     title: 'Close the election?',
     message: 'Voting stops immediately, results are certified and the election is locked. Only a Super Admin can unlock it.',
@@ -122,7 +127,7 @@ export function SettingsPage() {
   return (
     <>
       <LockBanner election={election} />
-      <PageHeader kicker="Administration" title="Election settings" description="Details, schedule and the lifecycle of the current election." />
+      <PageHeader kicker="Administration" title="Election settings" description="Details, schedule, ballot rules and the lifecycle of the current election." />
 
       {!canManage && (
         <div role="note" className="flex items-start gap-3 rounded-xl border border-outline-variant bg-surface-container-low px-4 py-3">
@@ -162,7 +167,7 @@ export function SettingsPage() {
           {canManage && (
             <div className="mt-5 flex flex-wrap gap-2.5">
               {election.status === 'DRAFT' && (
-                <Button leftIcon="lock_open" disabled={isLocked} loading={openElection.isPending} onClick={() => run(() => openElection.mutateAsync(), 'Election opened — voting is live', { title: 'Open voting now?', message: 'Voters with a valid link will be able to cast ballots immediately. Once the first ballot is cast, the ballot can no longer be changed.', confirmLabel: 'Open voting' })}>
+                <Button leftIcon="lock_open" disabled={isLocked} loading={openElection.isPending} onClick={() => run(() => openElection.mutateAsync(), 'Election opened — voting is live', { title: 'Open voting now?', message: `Voters with a valid link can cast ballots immediately. The ballot rules can't be changed after this. ${rulesLine} Once the first ballot is cast, positions and candidates are fixed too.`, confirmLabel: 'Open voting' })}>
                   Open voting now
                 </Button>
               )}
@@ -199,7 +204,7 @@ export function SettingsPage() {
       </Card>
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
-        <Card>
+        <Card className="lg:col-start-1">
           <CardHeader>
             <CardTitle kicker="Details">Election information</CardTitle>
           </CardHeader>
@@ -252,7 +257,11 @@ export function SettingsPage() {
           </form>
         </Card>
 
-        <Card className="self-start">
+        <div className="lg:col-start-1 min-w-0">
+          <BallotRulesCard election={election} canManage={canManage} />
+        </div>
+
+        <Card className="self-start lg:col-start-2 lg:row-start-1">
           <CardHeader>
             <CardTitle kicker="At a glance">Summary</CardTitle>
           </CardHeader>
@@ -260,6 +269,8 @@ export function SettingsPage() {
             {[
               ['Positions', String(election._count?.positions ?? 0)],
               ['Registered voters', String(election._count?.voters ?? 0)],
+              ['Ballot', election.ballotSecrecy === 'SECRET' ? 'Secret' : 'Open'],
+              ['Voting', election.votingMethod === 'APPROVAL' ? 'Yes / No / Abstain' : 'Choose candidates'],
               ['Opens', formatScheduled(election.startTime)],
               ['Closes', formatScheduled(election.endTime)],
             ].map(([k, v]) => (

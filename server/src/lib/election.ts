@@ -27,6 +27,8 @@ export async function getCurrentElection(): Promise<Election> {
         title: UNNAMED_ELECTION_TITLE,
         year: new Date().getFullYear(),
         status: 'DRAFT',
+        // New elections start as a secret ballot; the committee can change it before voting opens.
+        ballotSecrecy: 'SECRET',
       },
     }));
 

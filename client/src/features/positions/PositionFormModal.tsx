@@ -4,6 +4,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { Button, Field, Modal, FormError } from '../../components/ui';
 import { useCreatePosition, useUpdatePosition } from './usePositions';
+import { useCurrentElection } from '../elections/useElection';
 import type { Position } from './types';
 
 const positionSchema = z.object({
@@ -25,6 +26,7 @@ export function PositionFormModal({ open, onClose, position, onSuccess }: Positi
   const isEditing = Boolean(position);
   const createPosition = useCreatePosition();
   const updatePosition = useUpdatePosition();
+  const approval = useCurrentElection().data?.election.votingMethod === 'APPROVAL';
 
   const [submitError, setSubmitError] = useState<string | null>(null);
   const {
@@ -74,10 +76,10 @@ export function PositionFormModal({ open, onClose, position, onSuccess }: Positi
         <Field label="Position Title" placeholder="e.g. Chairman" error={errors.title?.message} {...register('title')} />
         <Field label="Description" error={errors.description?.message} {...register('description')} />
         <Field
-          label="Max Selections"
+          label={approval ? 'Seats' : 'Max Selections'}
           type="number"
           min={1}
-          hint="How many candidates a voter may select for this position."
+          hint={approval ? 'How many people can be elected. Voters still answer Yes, No or Abstain for every candidate.' : 'How many candidates a voter may select for this position.'}
           error={errors.maxSelections?.message}
           {...register('maxSelections')}
         />

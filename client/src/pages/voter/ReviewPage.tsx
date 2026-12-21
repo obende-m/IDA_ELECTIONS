@@ -6,6 +6,8 @@ import { useVotingSession } from '../../features/voting/VotingSessionContext';
 import { votingApi } from '../../features/voting/votingApi';
 import { ApiError } from '../../lib/apiClient';
 import { useSlowHint } from '../../lib/useSlowHint';
+import { CHOICE_LABEL } from '../../features/voting/ApprovalOption';
+import { SecrecyNote } from '../../features/voting/SecrecyNote';
 import { VotingLinkRequiredNotice } from './VotingLinkRequiredNotice';
 
 /**
@@ -15,19 +17,27 @@ import { VotingLinkRequiredNotice } from './VotingLinkRequiredNotice';
 export function ReviewPage() {
   const navigate = useNavigate();
   const { toast } = useToast();
-  const { session, ballot, selections, setReferenceNumber, clearSession } = useVotingSession();
+  const { session, ballot, selections, responses, setReferenceNumber, clearSession } = useVotingSession();
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const slow = useSlowHint(submitting, 8000);
 
   if (!session || !ballot) return <VotingLinkRequiredNotice />;
 
-  const abstained = ballot.positions.filter((p) => (selections[p.id] ?? []).length === 0).length;
+  const approval = ballot.election.votingMethod === 'APPROVAL';
+  const choiceOf = (positionId: string, candidateId: string) => responses[positionId]?.[candidateId] ?? 'ABSTAIN';
+  const answers = ballot.positions.flatMap((p) => p.candidates.map((c) => choiceOf(p.id, c.id)));
+  // Yes/No/Abstain elections are summed up by candidate, the others by contest.
+  const total = approval ? answers.length : ballot.positions.length;
+  const noun = approval ? 'candidate' : 'contest';
+  const abstained = approval
+    ? answers.filter((a) => a === 'ABSTAIN').length
+    : ballot.positions.filter((p) => (selections[p.id] ?? []).length === 0).length;
 
   const castVote = async () => {
     setSubmitting(true);
     try {
-      const result = await votingApi.castVote(session.token, selections);
+      const result = approval ? await votingApi.castResponses(session.token, ballot, responses) : await votingApi.castVote(session.token, selections);
       setReferenceNumber(result.referenceNumber);
       navigate('/vote/success', { replace: true });
     } catch (err) {
@@ -58,6 +68,7 @@ export function ReviewPage() {
         <p className="eyebrow mb-3">Step 3 · Review</p>
         <h1 className="font-serif text-headline-xl">Check your ballot</h1>
         <p className="mt-3 text-body-lg text-secondary">Nothing has been submitted yet. Change anything you like, then cast your vote.</p>
+        <SecrecyNote election={ballot.election} />
 
         <ol className="mt-8 border-t border-on-background">
           {ballot.positions.map((position, i) => {
@@ -67,7 +78,16 @@ export function ReviewPage() {
                 <span className="font-mono text-[0.75rem] text-secondary pt-1.5">{String(i + 1).padStart(2, '0')}</span>
                 <div className="min-w-0">
                   <p className="eyebrow">{position.title}</p>
-                  {chosen.length > 0 ? (
+                  {approval ? (
+                    <ul className="mt-1.5 space-y-1.5">
+                      {position.candidates.map((c) => (
+                        <li key={c.id} className="flex items-baseline justify-between gap-4">
+                          <span className="font-serif text-[1.25rem] leading-snug break-words min-w-0">{c.name}</span>
+                          <span className="shrink-0 font-semibold">{CHOICE_LABEL[choiceOf(position.id, c.id)]}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : chosen.length > 0 ? (
                     <ul className="mt-1">
                       {chosen.map((c) => (
                         <li key={c.id} className="font-serif text-[1.375rem] leading-snug break-words">
@@ -116,8 +136,8 @@ export function ReviewPage() {
         title="Cast your vote?"
         description={
           abstained > 0
-            ? `You are abstaining on ${abstained} of ${ballot.positions.length} contest${ballot.positions.length > 1 ? 's' : ''}.`
-            : `You have made a choice in all ${ballot.positions.length} contests.`
+            ? `You are abstaining on ${abstained} of ${total} ${noun}${total > 1 ? 's' : ''}.`
+            : `You have made a choice ${approval ? 'on' : 'in'} ${total === 1 ? `the only ${noun}` : `all ${total} ${noun}s`}.`
         }
         size="sm"
         footer={

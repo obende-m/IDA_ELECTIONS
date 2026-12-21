@@ -2,7 +2,13 @@ import { z } from 'zod';
 
 const selectionSchema = z.object({
   positionId: z.string().uuid(),
-  candidateIds: z.array(z.string().uuid()).max(50),
+  /** Elections where voters choose candidates. */
+  candidateIds: z.array(z.string().uuid()).max(50).optional(),
+  /** Elections where voters answer Yes, No or Abstain on every candidate. */
+  responses: z
+    .array(z.object({ candidateId: z.string().uuid(), choice: z.enum(['YES', 'NO', 'ABSTAIN']) }))
+    .max(200)
+    .optional(),
 });
 
 export const castVoteSchema = z.object({

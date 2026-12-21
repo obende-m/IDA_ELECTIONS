@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useState, type ReactNode } from 'react';
-import type { Ballot, BallotSelections, ResolvedVotingSession } from './types';
+import type { Ballot, BallotResponses, BallotSelections, ResolvedVotingSession } from './types';
 
 const STORAGE_KEY = 'uni_voting_session';
 
@@ -7,15 +7,17 @@ interface StoredState {
   session: ResolvedVotingSession | null;
   ballot: Ballot | null;
   selections: BallotSelections;
+  responses: BallotResponses;
   referenceNumber: string | null;
 }
 
-const EMPTY_STATE: StoredState = { session: null, ballot: null, selections: {}, referenceNumber: null };
+const EMPTY_STATE: StoredState = { session: null, ballot: null, selections: {}, responses: {}, referenceNumber: null };
 
 interface VotingSessionContextValue extends StoredState {
   setSession: (session: ResolvedVotingSession) => void;
   setBallot: (ballot: Ballot) => void;
   setSelection: (positionId: string, candidateIds: string[]) => void;
+  setResponses: (positionId: string, answers: BallotResponses[string]) => void;
   setReferenceNumber: (referenceNumber: string) => void;
   clearSession: () => void;
 }
@@ -57,6 +59,11 @@ export function VotingSessionProvider({ children }: { children: ReactNode }) {
     [persist, state]
   );
 
+  const setResponses = useCallback(
+    (positionId: string, answers: BallotResponses[string]) => persist({ ...state, responses: { ...state.responses, [positionId]: answers } }),
+    [persist, state]
+  );
+
   const setReferenceNumber = useCallback((referenceNumber: string) => persist({ ...state, referenceNumber }), [persist, state]);
 
   const clearSession = useCallback(() => {
@@ -65,7 +72,7 @@ export function VotingSessionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   return (
-    <VotingSessionContext.Provider value={{ ...state, setSession, setBallot, setSelection, setReferenceNumber, clearSession }}>
+    <VotingSessionContext.Provider value={{ ...state, setSession, setBallot, setSelection, setResponses, setReferenceNumber, clearSession }}>
       {children}
     </VotingSessionContext.Provider>
   );

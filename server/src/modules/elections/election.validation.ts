@@ -8,7 +8,18 @@ export const upsertElectionSchema = z.object({
   endTime: z.preprocess((v) => (v === '' ? null : v), z.coerce.date().nullable().optional()),
 });
 
-export const updateElectionSchema = upsertElectionSchema.partial();
+const electionRulesSchema = z.object({
+  ballotSecrecy: z.enum(['OPEN', 'SECRET']),
+  votingMethod: z.enum(['CHOOSE', 'APPROVAL']),
+  thresholdNumerator: z.number().int().min(1).max(100),
+  thresholdDenominator: z.number().int().min(1).max(100),
+  thresholdComparison: z.enum(['AT_LEAST', 'MORE_THAN']),
+  abstentionRule: z.enum(['EXCLUDED', 'INCLUDED']),
+  hideResultsUntilClose: z.boolean(),
+  showOpenBallotNote: z.boolean(),
+});
+
+export const updateElectionSchema = upsertElectionSchema.merge(electionRulesSchema).partial();
 
 export const lockReasonSchema = z.object({
   reason: z.string().trim().min(5, 'Please provide a brief reason (at least 5 characters).'),

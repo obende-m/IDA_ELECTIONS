@@ -4,6 +4,7 @@ import PDFDocument from 'pdfkit';
 import type { Response } from 'express';
 import type { CandidateResult, ElectionAnalytics, PositionResult } from '../analytics/analytics.service';
 import { PLATFORM_NAME } from '../../lib/brand';
+import { describePassMark, type ElectionRules } from '../../lib/electionRules';
 
 /**
  * The results PDFs ("Official Election Results" and "Election Summary"): an A4 document in the
@@ -76,6 +77,7 @@ export interface ResultsDocumentData {
   turnoutPct: number;
   positions: PositionResult[];
   certifiedAt: string | null;
+  rules?: ElectionRules;
   /** Extra label/value rows shown under the key figures (the summary uses this). */
   details?: [string, string][];
 }
@@ -395,6 +397,10 @@ class ResultsPdf {
     }
   }
 
+  private get approval(): boolean {
+    return this.data.rules?.votingMethod === 'APPROVAL';
+  }
+
   sectionHeading(kicker: string, title: string) {
     const { doc } = this;
     const y = doc.y;
@@ -410,7 +416,12 @@ class ResultsPdf {
     const { doc, data } = this;
     const rowH = 40;
     this.ensureSpace(60 + Math.min(4, data.positions.length) * rowH);
-    this.sectionHeading('Results at a glance', 'Who was elected');
+    this.sectionHeading('Results at a glance', this.approval ? 'Pass mark and declaration' : 'Who was elected');
+    if (this.approval) {
+      data.positions.forEach((position, index) => this.approvalGlanceRow(position, index, rowH));
+      doc.y += 26;
+      return;
+    }
     data.positions.forEach((position, index) => {
       this.ensureSpace(rowH);
       const y = doc.y;
@@ -453,6 +464,149 @@ class ResultsPdf {
     doc.y += 26;
   }
 
+  approvalGlanceRow(position: PositionResult, index: number, rowH: number) {
+    const { doc } = this;
+    this.ensureSpace(rowH);
+    const y = doc.y;
+    if (index % 2 === 0) doc.rect(M - 8, y, CONTENT_W + 16, rowH).fillColor(C.tint).fill();
+    this.eyebrow(position.title, M, y + 16, C.muted, 150);
+    const reached = position.candidates.filter((c) => c.approval?.reachedThreshold).length;
+    const declared = position.declaration && position.candidates.filter((c) => position.declaration!.electedCandidateIds.includes(c.id));
+    const x = M + 164;
+    const w = CONTENT_W - 164 - 120;
+    if (declared?.length) {
+      const names = declared.map((c) => c.name).join(', ');
+      this.nameFont(names, 'display').fontSize(12).fillColor(C.ink);
+      doc.text(names, x, y + 12, { width: w, lineBreak: false, ellipsis: true });
+    } else {
+      this.font('body').fontSize(10).fillColor(declared ? C.ink : C.warn);
+      doc.text(declared ? 'Nobody declared elected' : 'Awaiting declaration', x, y + 14, { width: w, lineBreak: false });
+    }
+    this.font('bodySemi').fontSize(9.5).fillColor(C.ink);
+    doc.text(`${reached} of ${position.candidates.length}`, PAGE.width - M - 120, y + 10, { width: 120, align: 'right', lineBreak: false, ...TNUM });
+    this.font('body').fontSize(8).fillColor(C.muted);
+    doc.text(`reached pass mark · ${plural(position.maxSelections, 'seat')}`, PAGE.width - M - 120, y + 23, { width: 120, align: 'right', lineBreak: false, ...TNUM });
+    doc.y = y + rowH;
+  }
+
+  /** A shaded box with a bold first line and wrapped text under it. */
+  notice(title: string, text: string, bg: string, fg: string) {
+    const { doc } = this;
+    this.font('body').fontSize(9.5);
+    const h = doc.heightOfString(text, { width: CONTENT_W - 36 }) + 40;
+    this.ensureSpace(h + 10);
+    const y = doc.y;
+    doc.roundedRect(M, y, CONTENT_W, h, 10).fillColor(bg).fill();
+    this.font('bodyBold').fontSize(10.5).fillColor(fg);
+    doc.text(title, M + 18, y + 13, { lineBreak: false });
+    this.font('body').fontSize(9.5).fillColor(C.ink);
+    doc.text(text, M + 18, y + 29, { width: CONTENT_W - 36 });
+    doc.y = y + h + 12;
+  }
+
+  /** The committee's decision. Reaching the pass mark is never presented as being elected. */
+  declaration(position: PositionResult) {
+    const d = position.declaration;
+    const seats = plural(position.maxSelections, 'seat');
+    const reached = position.candidates.filter((c) => c.approval?.reachedThreshold);
+    if (!d) {
+      const count = reached.length === 0 ? 'No candidate' : plural(reached.length, 'candidate');
+      const extra = reached.length > position.maxSelections ? ' More candidates qualified than there are seats, so the committee decides who fills them.' : '';
+      this.notice('Awaiting declaration', `${count} reached the pass mark for ${seats}.${extra} The Electoral Committee has not yet declared who is elected.`, C.warnSoft, C.warn);
+      return;
+    }
+    const elected = position.candidates.filter((c) => d.electedCandidateIds.includes(c.id));
+    if (elected.length) {
+      this.electedCards(elected, () => 'DECLARED ELECTED', (c) => `${n(c.approval?.yes ?? 0)} Yes · ${pct(c.pct)}`);
+    }
+    const when = `Declared by ${d.declaredByName} for the Electoral Committee on ${lagos(d.declaredAt)} (Nigeria time).`;
+    this.notice(
+      elected.length ? `Declared elected: ${elected.length} of ${seats}` : 'Nobody was declared elected',
+      d.note ? `${when}\nCommittee note: ${d.note}` : when,
+      C.tint,
+      C.ink
+    );
+  }
+
+  approvalTable(position: PositionResult) {
+    const { doc } = this;
+    const rowH = 36;
+    const right = PAGE.width - M;
+    const cols: { label: string; x: number; w: number; value: (c: CandidateResult) => string }[] = [
+      { label: 'YES', x: right - 280, w: 40, value: (c) => n(c.approval?.yes ?? 0) },
+      { label: 'NO', x: right - 236, w: 36, value: (c) => n(c.approval?.no ?? 0) },
+      { label: 'ABSTAIN', x: right - 196, w: 50, value: (c) => n(c.approval?.abstain ?? 0) },
+      { label: 'COUNTED', x: right - 142, w: 50, value: (c) => n(c.approval?.counted ?? 0) },
+      { label: 'NEEDED', x: right - 88, w: 44, value: (c) => (c.approval?.required == null ? '–' : n(c.approval.required)) },
+      { label: 'YES %', x: right - 40, w: 40, value: (c) => pct(c.pct) },
+    ];
+    const nameW = cols[0]!.x - (M + 28) - 8;
+
+    const header = () => {
+      const y = doc.y;
+      this.eyebrow('Candidate', M + 28, y);
+      this.font('mono').fontSize(6.5).fillColor(C.muted);
+      for (const col of cols) doc.text(col.label, col.x, y, { width: col.w, align: 'right', characterSpacing: 0.5, lineBreak: false });
+      doc.moveTo(M, y + 13).lineTo(right, y + 13).lineWidth(0.6).strokeColor(C.line).stroke();
+      doc.y = y + 17;
+    };
+
+    this.ensureSpace(rowH * 2 + 20);
+    header();
+    for (const c of position.candidates) {
+      if (doc.y + rowH > BOTTOM) {
+        this.newPage();
+        header();
+      }
+      const y = doc.y;
+      const reached = !!c.approval?.reachedThreshold;
+      this.avatar(c, M + 10, y + rowH / 2, 10);
+      this.font('bodySemi').fontSize(9.5).fillColor(C.ink);
+      doc.text(c.name, M + 28, y + 7, { width: nameW, lineBreak: false, ellipsis: true });
+      this.font('mono').fontSize(6).fillColor(reached ? C.teal : C.muted);
+      doc.text(reached ? 'REACHED PASS MARK' : 'DID NOT REACH PASS MARK', M + 28, y + 21, { characterSpacing: 0.8, lineBreak: false });
+      for (const col of cols) {
+        this.font(col.label === 'YES' || col.label === 'NEEDED' ? 'bodyBold' : 'body').fontSize(9.5).fillColor(C.ink);
+        doc.text(col.value(c), col.x, y + 12, { width: col.w, align: 'right', lineBreak: false, ...TNUM });
+      }
+      doc.moveTo(M + 28, y + rowH).lineTo(right, y + rowH).lineWidth(0.4).strokeColor(C.line).stroke();
+      doc.y = y + rowH;
+    }
+
+    this.ensureSpace(30);
+    const y = doc.y + 6;
+    this.font('body').fontSize(7.5).fillColor(C.muted);
+    const rule = this.data.rules ? `Pass mark: ${describePassMark(this.data.rules)}.` : '';
+    doc.text(`${rule} Counted = the votes the pass mark is measured against. Needed = the fewest Yes votes that reach it.`, M, y, { width: CONTENT_W });
+    doc.y += 16;
+  }
+
+  /** Candidate cards, three to a row. */
+  electedCards(candidates: CandidateResult[], label: (index: number) => string, line: (c: CandidateResult) => string) {
+    const { doc } = this;
+    const perRow = 3;
+    const gap = 10;
+    const cardW = (CONTENT_W - gap * (perRow - 1)) / perRow;
+    const cardH = 132;
+    for (let i = 0; i < candidates.length; i += perRow) {
+      this.ensureSpace(cardH + 10);
+      const y = doc.y;
+      candidates.slice(i, i + perRow).forEach((c, j) => {
+        const x = M + j * (cardW + gap);
+        doc.roundedRect(x, y, cardW, cardH, 12).fillColor(C.tealSoft).fill();
+        this.avatar(c, x + cardW / 2, y + 40, 26, C.gold);
+        this.nameFont(c.name, 'display').fontSize(12.5).fillColor(C.ink);
+        doc.text(c.name, x + 10, y + 76, { width: cardW - 20, align: 'center', lineBreak: false, ellipsis: true });
+        this.font('bodySemi').fontSize(9).fillColor(C.teal);
+        doc.text(line(c), x + 10, y + 95, { width: cardW - 20, align: 'center', lineBreak: false, ...TNUM });
+        this.font('mono').fontSize(6.5);
+        const lw = doc.widthOfString(label(i + j), { characterSpacing: 0.9 }) + 16;
+        this.pill(label(i + j), x + (cardW - lw) / 2, y + 110, C.gold, C.ink);
+      });
+      doc.y = y + cardH + 10;
+    }
+  }
+
   winnerCard(position: PositionResult, o: PositionOutcome) {
     const { doc } = this;
     const runnerUp = o.ranked[o.elected.length];
@@ -488,46 +642,14 @@ class ResultsPdf {
     }
 
     // Several seats, or a tie: elected candidates as cards, then a tie notice if needed.
-    if (o.elected.length) {
-      const perRow = 3;
-      const gap = 10;
-      const cardW = (CONTENT_W - gap * (perRow - 1)) / perRow;
-      const cardH = 132;
-      for (let i = 0; i < o.elected.length; i += perRow) {
-        this.ensureSpace(cardH + 10);
-        const y = doc.y;
-        o.elected.slice(i, i + perRow).forEach((c, j) => {
-          const x = M + j * (cardW + gap);
-          doc.roundedRect(x, y, cardW, cardH, 12).fillColor(C.tealSoft).fill();
-          this.avatar(c, x + cardW / 2, y + 40, 26, C.gold);
-          this.nameFont(c.name, 'display').fontSize(12.5).fillColor(C.ink);
-          doc.text(c.name, x + 10, y + 76, { width: cardW - 20, align: 'center', lineBreak: false, ellipsis: true });
-          this.font('bodySemi').fontSize(9).fillColor(C.teal);
-          doc.text(`${plural(c.voteCount, 'vote')} · ${pct(c.pct)}`, x + 10, y + 95, { width: cardW - 20, align: 'center', lineBreak: false, ...TNUM });
-          this.font('mono').fontSize(6.5);
-          const label = `ELECTED · SEAT ${i + j + 1}`;
-          const lw = doc.widthOfString(label, { characterSpacing: 0.9 }) + 16;
-          this.pill(label, x + (cardW - lw) / 2, y + 110, C.gold, C.ink);
-        });
-        doc.y = y + cardH + 10;
-      }
-    }
+    this.electedCards(o.elected, (i) => `ELECTED · SEAT ${i + 1}`, (c) => `${plural(c.voteCount, 'vote')} · ${pct(c.pct)}`);
     if (o.tiedAtCutoff.length) {
       const open = o.seats - o.elected.length;
       const level = `${listNames(o.tiedAtCutoff.map((c) => c.name))} are level on ${plural(o.tiedAtCutoff[0]!.voteCount, 'vote')}.`;
       const text = o.elected.length
         ? `${level} ${open === 1 ? 'The last seat stays' : `The last ${open} seats stay`} empty until the Electoral Committee resolves the tie.`
         : `${level} No winner can be declared until the Electoral Committee resolves the tie.`;
-      this.font('body').fontSize(9.5);
-      const h = doc.heightOfString(text, { width: CONTENT_W - 60 }) + 40;
-      this.ensureSpace(h + 10);
-      const y = doc.y;
-      doc.roundedRect(M, y, CONTENT_W, h, 10).fillColor(C.warnSoft).fill();
-      this.font('bodyBold').fontSize(10.5).fillColor(C.warn);
-      doc.text(o.elected.length ? 'Tie for the last seat' : 'Tie: no winner declared', M + 18, y + 13, { lineBreak: false });
-      this.font('body').fontSize(9.5).fillColor(C.ink);
-      doc.text(text, M + 18, y + 29, { width: CONTENT_W - 36 });
-      doc.y = y + h + 12;
+      this.notice(o.elected.length ? 'Tie for the last seat' : 'Tie: no winner declared', text, C.warnSoft, C.warn);
     }
   }
 
@@ -601,6 +723,11 @@ class ResultsPdf {
     this.ensureSpace(o.seats > 1 ? 300 : 260);
     const seatsLabel = o.seats === 1 ? '1 seat' : `${o.seats} seats`;
     this.sectionHeading(`Position ${index + 1} of ${total} · ${seatsLabel}`, position.title);
+    if (this.approval) {
+      this.declaration(position);
+      this.approvalTable(position);
+      return;
+    }
     this.winnerCard(position, o);
     this.resultsTable(position, o);
   }

@@ -4,6 +4,7 @@ export interface VoteRecord {
   membershipNumber: string;
   position: string;
   candidate: string;
+  choice?: 'YES' | 'NO' | 'ABSTAIN';
   castAt: string;
   referenceNumber: string;
 }
@@ -37,6 +38,8 @@ export interface ReceiptCheck {
   election?: { id: string; title: string; year: number; isCurrent: boolean };
   voter?: { fullName: string; membershipNumber: string };
   castAt?: string;
+  /** Secret ballot: the receipt proves this voter voted, and nothing else is known. */
+  secret?: boolean;
   contestsVoted?: number;
   contestsAbstained?: number;
   linkHistory?: ReceiptLink[];

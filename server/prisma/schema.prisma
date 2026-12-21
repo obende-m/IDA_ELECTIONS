@@ -29,6 +29,37 @@ enum TokenStatus {
   REVOKED
 }
 
+// Can anyone find out how a member voted? OPEN keeps each vote against the voter's name for the
+// committee to check; SECRET only ever adds the choices to the totals (see castVote).
+enum BallotSecrecy {
+  OPEN
+  SECRET
+}
+
+// CHOOSE: pick up to N candidates, most votes lead. APPROVAL: Yes / No / Abstain on every candidate,
+// who must reach the election's pass mark.
+enum VotingMethod {
+  CHOOSE
+  APPROVAL
+}
+
+enum ThresholdComparison {
+  AT_LEAST
+  MORE_THAN
+}
+
+// Whether an abstention counts in the number the Yes votes are measured against.
+enum AbstentionRule {
+  EXCLUDED
+  INCLUDED
+}
+
+enum VoteChoice {
+  YES
+  NO
+  ABSTAIN
+}
+
 // Denormalized, cached on Voter for fast list/filter/reporting; kept in sync transactionally
 // whenever a VotingToken changes state. VotingToken rows remain the source of truth.
 enum VoterVotingStatus {
@@ -96,6 +127,20 @@ model Election {
   createdAt     DateTime       @default(now())
   updatedAt     DateTime       @updatedAt
 
+  // Ballot rules. Editable only in DRAFT, then fixed (see updateCurrentElection). The defaults are
+  // how every election worked before these settings existed.
+  ballotSecrecy        BallotSecrecy       @default(OPEN)
+  votingMethod         VotingMethod        @default(CHOOSE)
+  // Pass mark as a fraction, so two-thirds is exact rather than 66.67%. Used by APPROVAL only.
+  thresholdNumerator   Int                 @default(2)
+  thresholdDenominator Int                 @default(3)
+  thresholdComparison  ThresholdComparison @default(AT_LEAST)
+  abstentionRule       AbstentionRule      @default(EXCLUDED)
+  // A SECRET election always withholds its results until it closes, whatever this says.
+  hideResultsUntilClose Boolean            @default(false)
+  // OPEN only: the ballot tells voters that officials can look up how they voted.
+  showOpenBallotNote   Boolean             @default(true)
+
   positions        Position[]
   voters           Voter[]
   votingTokens     VotingToken[]
@@ -107,6 +152,7 @@ model Election {
   tally            ElectionTally?
   activityBuckets  ActivityBucket[]
   resultSnapshot   ElectionResultSnapshot?
+  declarations     ResultDeclaration[]
 
   @@map("elections")
 }
@@ -125,6 +171,7 @@ model Position {
   candidates    Candidate[]
   votes         Vote[]
   tally         PositionTally?
+  declaration   ResultDeclaration?
 
   @@index([electionId])
   @@map("positions")
@@ -191,6 +238,8 @@ model VotingToken {
 
   firstAccessedAt DateTime?
   consumedAt      DateTime?
+  // The receipt number given to the voter when this link was used. Proves that they voted, not how.
+  receiptReference String?     @unique
 
   revokedAt       DateTime?
   revokedById     String?
@@ -234,6 +283,7 @@ model MessageLog {
   @@map("message_logs")
 }
 
+// Written for OPEN ballots only; a SECRET election never has a row here.
 // OPEN BALLOT with controlled access: individual vote records are traceable to the voter who
 // cast them (by design, per election committee decision), but visibility is restricted at the
 // application layer to ELECTION_COMMITTEE/SUPER_ADMIN roles, never exposed via exports/reports/
@@ -248,6 +298,7 @@ model Vote {
   candidate       Candidate @relation(fields: [candidateId], references: [id], onDelete: Cascade)
   voterId         String
   voter           Voter     @relation(fields: [voterId], references: [id], onDelete: Cascade)
+  choice          VoteChoice @default(YES) // always YES for CHOOSE; APPROVAL stores one row per candidate
   referenceNumber String    // shared across every position in one ballot submission; shown to the voter as their receipt
   castAt          DateTime  @default(now())
 
@@ -300,7 +351,9 @@ model CandidateTally {
   candidateId String    @unique
   candidate   Candidate @relation(fields: [candidateId], references: [id], onDelete: Cascade)
   positionId  String
-  voteCount   Int       @default(0)
+  voteCount   Int       @default(0) // APPROVAL: the Yes votes
+  noCount     Int       @default(0) // APPROVAL only
+  abstainCount Int      @default(0) // APPROVAL only
   updatedAt   DateTime  @updatedAt
 
   @@index([electionId])
@@ -347,6 +400,24 @@ model ActivityBucket {
 
   @@unique([electionId, hourBucket])
   @@map("activity_buckets")
+}
+
+// APPROVAL elections: who the Electoral Committee declared elected for a position. The platform only
+// reports who reached the pass mark; this is the committee's own decision, recorded after closing.
+model ResultDeclaration {
+  id                  String   @id @default(uuid())
+  electionId          String
+  election            Election @relation(fields: [electionId], references: [id], onDelete: Cascade)
+  positionId          String   @unique
+  position            Position @relation(fields: [positionId], references: [id], onDelete: Cascade)
+  electedCandidateIds String[] // empty when the committee declares nobody elected
+  note                String?
+  declaredById        String?
+  declaredByName      String
+  declaredAt          DateTime @default(now())
+
+  @@index([electionId])
+  @@map("result_declarations")
 }
 
 // Written once, by certifyElectionResults, when an election is closed. Frozen forever after —

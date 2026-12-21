@@ -4,6 +4,7 @@ import { AppError } from '../../middleware/errorHandler';
 import { writeAuditLog } from '../../lib/audit';
 import { assertElectionNotLocked } from '../../lib/electionLock';
 import { certifyElectionResults } from '../analytics/analytics.service';
+import { RULE_KEYS, pickRules, thresholdProblem } from '../../lib/electionRules';
 import type { Actor } from '../../lib/actor';
 import type { UpdateElectionInput } from './election.validation';
 
@@ -33,6 +34,36 @@ export async function updateCurrentElection(input: UpdateElectionInput, actor: A
   }
   if (input.endTime && election.status === 'ACTIVE' && input.endTime <= new Date()) {
     throw new AppError('The end time must be in the future for an election that is already open. Use "Close Election" to end it now.', 400);
+  }
+
+  const before = pickRules(election);
+  const after = pickRules({ ...election, ...Object.fromEntries(RULE_KEYS.filter((k) => input[k] !== undefined).map((k) => [k, input[k]])) });
+  const changedRules = RULE_KEYS.filter((k) => before[k] !== after[k]);
+  if (changedRules.length > 0) {
+    const problem = thresholdProblem(after);
+    if (problem) throw new AppError(problem, 400);
+    // Compare-and-swap on DRAFT: voting may open on schedule between the read above and this write, and
+    // no ballot may ever be cast under rules that change afterwards.
+    const claimed = await prisma.election.updateMany({ where: { id: election.id, status: 'DRAFT' }, data: after });
+    if (claimed.count === 0) throw new AppError('The ballot rules are fixed once voting has opened.', 409);
+    await writeAuditLog({
+      action: 'ELECTION_RULES_CHANGED',
+      actorId: actor.id,
+      actorRole: actor.role,
+      actorName: actor.fullName,
+      targetType: 'ELECTION',
+      targetId: election.id,
+      electionId: election.id,
+      metadata: {
+        before: Object.fromEntries(changedRules.map((k) => [k, before[k]])),
+        after: Object.fromEntries(changedRules.map((k) => [k, after[k]])),
+      },
+      req,
+    });
+  }
+  // Saving only the rules is fully covered by the entry above.
+  if (!Object.keys(input).some((k) => !(RULE_KEYS as readonly string[]).includes(k))) {
+    return prisma.election.findUniqueOrThrow({ where: { id: election.id } });
   }
 
   const updated = await prisma.election.update({
@@ -151,6 +182,14 @@ export async function archiveElection(actor: Actor, req?: import('express').Requ
 
   if (election.status !== 'CLOSED') {
     throw new AppError('Only a closed election can be archived.', 409);
+  }
+  if (election.votingMethod === 'APPROVAL') {
+    const undeclared = await prisma.position.count({
+      where: { electionId: election.id, declaration: null, candidates: { some: {} } },
+    });
+    if (undeclared > 0) {
+      throw new AppError('Record the Electoral Committee’s declaration for every position on the Results page before archiving.', 409);
+    }
   }
 
   const updated = await prisma.election.update({ where: { id: election.id }, data: { status: 'ARCHIVED' } });

@@ -3,6 +3,10 @@ import { useAnalytics } from '../../features/analytics/useAnalytics';
 import { getPositionOutcome, type PositionResult } from '../../features/analytics/types';
 import { cn } from '../../lib/cn';
 import { LinksCard } from '../../components/LinksCard';
+import { ApprovalResult } from '../../features/analytics/ApprovalResult';
+import { describePassMark } from '../../features/elections/rules';
+import { useAuth } from '../../features/auth/AuthContext';
+import { canManageElection } from '../../features/auth/permissions';
 
 /** One contest as an editorial ruled list, ranked by votes, with a proportional bar per candidate. */
 function ContestResult({ position, index }: { position: PositionResult; index: number }) {
@@ -78,19 +82,43 @@ function ContestResult({ position, index }: { position: PositionResult; index: n
   );
 }
 
+/** Stands in for the counts while the server withholds them. */
+function WithheldNotice({ secret }: { secret: boolean }) {
+  return (
+    <div className="rounded-2xl border border-outline-variant bg-surface-container-lowest px-6 py-16 text-center flex flex-col items-center">
+      <span className="w-12 h-12 rounded-2xl bg-surface-container text-on-surface-variant flex items-center justify-center mb-5">
+        <Icon name="visibility_off" size={22} />
+      </span>
+      <h2 className="font-serif text-headline-lg">Results appear when voting closes</h2>
+      <p className="mt-2 text-body-md text-secondary max-w-md">
+        {secret
+          ? 'This is a secret ballot, so no account can see the counts before then. Watching them change as members vote would reveal their choices.'
+          : 'This election is set to hide results from everyone until voting closes.'}
+      </p>
+    </div>
+  );
+}
+
 /** Live / certified results. Same analytics source as the dashboard and reports. */
 export function ResultsPage() {
   const { data: analytics, refetch, isFetching, isLoading, isError, error } = useAnalytics();
   const certified = analytics?.certifiedAt;
+  const { user } = useAuth();
+  const rules = analytics?.rules;
+  const withheld = Boolean(analytics?.resultsWithheld);
+  const approval = rules?.votingMethod === 'APPROVAL';
+  const canDeclare = canManageElection(user?.role) && analytics?.election.status === 'CLOSED';
 
   return (
     <>
       <PageHeader
-        kicker={certified ? 'Certified results' : 'Live results'}
+        kicker={certified ? 'Certified results' : withheld ? 'Results hidden' : 'Live results'}
         title={analytics?.election.title ?? 'Results'}
         description={
           certified
             ? `Final figures, frozen at certification on ${new Date(certified).toLocaleString()}.`
+            : withheld
+            ? 'Only turnout is shown until voting closes.'
             : 'Provisional counts, updated every 10 seconds while voting is open. Not final until the election is closed and certified.'
         }
         actions={
@@ -114,7 +142,7 @@ export function ResultsPage() {
               </Button>
             </div>
           )}
-          {!certified && (
+          {!certified && !withheld && (
             <div className="flex items-center gap-2.5 rounded-xl border border-warning/25 bg-warning-soft px-4 py-3 text-[0.875rem] text-warning">
               <span className="live-dot" aria-hidden="true" />
               Provisional — counts change as ballots arrive.
@@ -123,8 +151,12 @@ export function ResultsPage() {
 
           <div className="grid gap-8 xl:grid-cols-[minmax(0,1fr)_20rem]">
             <div className="space-y-12 min-w-0">
-              {analytics.positions.length > 0 ? (
-                analytics.positions.map((p, i) => <ContestResult key={p.id} position={p} index={i} />)
+              {withheld ? (
+                <WithheldNotice secret={rules?.ballotSecrecy === 'SECRET'} />
+              ) : analytics.positions.length > 0 ? (
+                analytics.positions.map((p, i) =>
+                  approval ? <ApprovalResult key={p.id} position={p} index={i} canDeclare={canDeclare} /> : <ContestResult key={p.id} position={p} index={i} />
+                )
               ) : (
                 <p className="py-10 text-center text-secondary">No positions have been configured yet.</p>
               )}
@@ -155,15 +187,20 @@ export function ResultsPage() {
                 </div>
               </Card>
               <LinksCard links={analytics.links} showManage={false} />
-              <Card className="p-5 text-[0.8125rem] text-secondary space-y-2">
-                <p className="flex gap-2">
-                  <Icon name="info" size={15} className="mt-0.5 shrink-0" />
-                  Percentages are of ballots cast. In multi-seat contests each ballot can support several candidates.
-                </p>
-                <p className="flex gap-2">
-                  <Icon name="balance" size={15} className="mt-0.5 shrink-0" />A tie is flagged instead of naming a winner.
-                </p>
-              </Card>
+              {!withheld && (
+                <Card className="p-5 text-[0.8125rem] text-secondary space-y-2">
+                  <p className="flex gap-2">
+                    <Icon name="info" size={15} className="mt-0.5 shrink-0" />
+                    {approval && rules
+                      ? `Pass mark: ${describePassMark(rules)}. “Needed” is the fewest Yes votes that reach it.`
+                      : 'Percentages are of ballots cast. In multi-seat contests each ballot can support several candidates.'}
+                  </p>
+                  <p className="flex gap-2">
+                    <Icon name="balance" size={15} className="mt-0.5 shrink-0" />
+                    {approval ? 'Reaching the pass mark does not elect anyone. The Electoral Committee declares who is elected.' : 'A tie is flagged instead of naming a winner.'}
+                  </p>
+                </Card>
+              )}
             </aside>
           </div>
         </>
