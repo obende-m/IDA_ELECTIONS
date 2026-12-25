@@ -16,12 +16,29 @@ permissions: {}
 jobs:
   ping:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 8
     steps:
       - name: Ping the API
         env:
           URL: ${{ vars.KEEP_AWAKE_URL || 'https://ida-voting-server.onrender.com/api/health/ready' }}
         run: |
           # A sleeping server can take ~60s to wake, so allow a long timeout and retry a few times.
-          curl --fail --silent --show-error --max-time 90 --retry 3 --retry-delay 15 --retry-all-errors "$URL"
+          for attempt in 1 2 3 4; do
+            status=$(curl --silent --show-error --max-time 90 --dump-header headers.txt --output body.txt --write-out '%{http_code}' "$URL") || true
+            echo "Attempt $attempt: HTTP $status"
+            if [ "$status" = 200 ]; then
+              cat body.txt
+              exit 0
+            fi
+            if [ "$attempt" -lt 4 ]; then sleep "${RETRY_DELAY:-15}"; fi
+          done
+          cat headers.txt body.txt 2>/dev/null || true
           echo
+          # The health route has no rate limit of its own, so a 429 comes from in front of the app (GitHub's runners
+          # share IP addresses). It does not say the server is down, so warn instead of failing and e-mailing everyone.
+          if [ "$status" = 429 ]; then
+            echo "::warning::Ping was rate limited (HTTP 429). It may not have reached the server."
+            exit 0
+          fi
+          echo "::error::Server is not healthy (HTTP $status)."
+          exit 1
